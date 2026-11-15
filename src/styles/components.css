@@ -1,0 +1,595 @@
+/**
+ * components.css
+ * Styling for Metric Summary Cards, Plan Selector Component, and Sub-elements.
+ */
+
+/* ==========================================================================
+   1. Metric Cards Grid & Cards
+   ========================================================================== */
+
+.metric-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.metric-card {
+  background-color: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  border-color: var(--accent);
+}
+
+.metric-card .card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.metric-card .card-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.plan-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background-color: var(--bg3);
+  color: var(--text);
+  border: 1px solid var(--border);
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.plan-name-tag {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metric-main-value {
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.2;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.metric-main-value .nav-number {
+  letter-spacing: -0.5px;
+}
+
+.metric-main-value .nav-unit {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.metric-change-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.metric-change-row.trend-up,
+.metric-main-value.trend-up,
+.trend-up {
+  color: var(--up);
+}
+
+.metric-change-row.trend-down,
+.metric-main-value.trend-down,
+.trend-down {
+  color: var(--down);
+}
+
+.trend-arrow {
+  font-size: 0.75rem;
+}
+
+.metric-sub-text {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.metric-card .card-footer {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.badge.trend-up {
+  background-color: rgba(63, 185, 80, 0.15);
+  color: var(--up);
+}
+
+.badge.trend-down {
+  background-color: rgba(248, 81, 73, 0.15);
+  color: var(--down);
+}
+
+.badge.badge-info {
+  background-color: rgba(56, 139, 253, 0.15);
+  color: var(--accent);
+}
+
+.badge.badge-range {
+  background-color: var(--bg3);
+  color: var(--muted);
+}
+
+/* CAGR Dual Row */
+.cagr-dual-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cagr-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cagr-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.cagr-val {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.cagr-divider {
+  width: 1px;
+  height: 28px;
+  background-color: var(--border);
+}
+
+.cagr-cumulative {
+  font-size: 0.75rem;
+  margin-top: 6px;
+}
+
+/* ATH / ATL Specific Styles */
+.ath-atl-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ath-row,
+.atl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.85rem;
+}
+
+.ath-label-group,
+.atl-label-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ath-tag,
+.atl-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.tag-ath {
+  background-color: rgba(63, 185, 80, 0.15);
+  color: var(--up);
+}
+
+.tag-atl {
+  background-color: rgba(248, 81, 73, 0.15);
+  color: var(--down);
+}
+
+.ath-val,
+.atl-val {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ath-date,
+.atl-date {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.metric-cards-empty {
+  background: var(--bg2);
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  padding: 32px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* ==========================================================================
+   2. Plan Selector Component
+   ========================================================================== */
+
+.card-container {
+  background-color: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 24px;
+}
+
+.plan-selector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.selector-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.selector-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+.selected-count-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background-color: var(--bg3);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.selector-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-quick-action {
+  background-color: var(--bg3);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: var(--font);
+}
+
+.btn-quick-action:hover {
+  background-color: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.plan-categories-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plan-category-group {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--bg);
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+
+.plan-category-header {
+  padding: 10px 14px;
+  background-color: var(--bg3);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+  transition: background-color 0.2s ease;
+}
+
+.plan-category-header:hover {
+  background-color: rgba(56, 139, 253, 0.08);
+}
+
+.cat-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cat-chevron {
+  font-size: 0.65rem;
+  color: var(--muted);
+  width: 12px;
+  display: inline-block;
+}
+
+.cat-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.cat-subtitle {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.cat-count-badge {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.plan-pills-container {
+  padding: 12px 14px;
+}
+
+.plan-pills-container.hidden {
+  display: none;
+}
+
+.plan-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Plan Pill */
+.plan-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background-color: var(--bg2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+  font-size: 0.85rem;
+}
+
+.plan-pill:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.plan-pill.is-selected {
+  background-color: var(--bg3);
+  border-color: var(--accent);
+}
+
+.plan-pill.is-primary {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+  background-color: var(--bg2);
+}
+
+.plan-checkbox-wrapper {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.plan-checkbox {
+  display: none;
+}
+
+.custom-check {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1.5px solid var(--border);
+  display: inline-block;
+  transition: all 0.15s ease;
+}
+
+.plan-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.plan-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.plan-name {
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.plan-return-pill {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.plan-return-pill.up {
+  background-color: rgba(63, 185, 80, 0.15);
+  color: var(--up);
+}
+
+.plan-return-pill.down {
+  background-color: rgba(248, 81, 73, 0.15);
+  color: var(--down);
+}
+
+.primary-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--accent);
+  background-color: rgba(56, 139, 253, 0.15);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.btn-only-this {
+  font-size: 0.7rem;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.4;
+  transition: all 0.2s ease;
+  font-family: var(--font);
+}
+
+.plan-pill:hover .btn-only-this {
+  opacity: 0.9;
+}
+
+.btn-only-this:hover {
+  opacity: 1;
+  color: #ffffff;
+  border-color: var(--accent);
+  background-color: var(--accent);
+}
+
+/* ==========================================================================
+   3. Animations & Mobile Responsiveness
+   ========================================================================== */
+
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 768px) {
+  .metric-cards-grid {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+  }
+
+  .metric-main-value {
+    font-size: 1.35rem;
+  }
+
+  .plan-selector-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .selector-quick-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .plan-pills {
+    gap: 6px;
+  }
+
+  .plan-pill {
+    padding: 4px 8px;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .metric-cards-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cagr-dual-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .cagr-divider {
+    display: none;
+  }
+}
