@@ -125,20 +125,18 @@ export class PlanSelector {
       detail,
       bubbles: true
     });
+    // Dispatch only on container with bubbles: true so document/ancestor listeners receive it once
     if (this.container && typeof this.container.dispatchEvent === 'function') {
       this.container.dispatchEvent(event);
-    }
-    if (typeof document !== 'undefined' && typeof document.dispatchEvent === 'function') {
-      document.dispatchEvent(event);
     }
   }
 
   updateActiveStyles() {
-    // If elements are present, update classes in place, otherwise full render
+    // If elements are present, update classes and attributes in place, otherwise full render
     const pills = this.container?.querySelectorAll ? this.container.querySelectorAll('.plan-pill') : [];
     if (pills && pills.length > 0) {
       pills.forEach(pill => {
-        const planKey = pill.dataset?.plan;
+        const planKey = pill.dataset?.plan || pill.getAttribute?.('data-plan');
         if (!planKey) return;
         const isSelected = this.activePlans.has(planKey);
         const isPrimary = this.primaryPlan === planKey;
@@ -159,12 +157,23 @@ export class PlanSelector {
         if (checkbox) {
           checkbox.checked = isSelected;
         }
+
+        const primaryTag = pill.querySelector ? pill.querySelector('.primary-tag') : null;
+        if (primaryTag && primaryTag.style) {
+          primaryTag.style.display = isPrimary ? 'inline-block' : 'none';
+        }
+
+        const customCheck = pill.querySelector ? pill.querySelector('.custom-check') : null;
+        if (customCheck && customCheck.style) {
+          const planColor = pill.style?.getPropertyValue?.('--plan-color') || pill.style?.['--plan-color'];
+          customCheck.style.backgroundColor = isSelected ? (planColor || 'var(--plan-color)') : 'transparent';
+        }
       });
 
       // Update count badge
       const countEl = this.container.querySelector ? this.container.querySelector('.selected-count-badge') : null;
       if (countEl) {
-        countEl.textContent = `${this.activePlans.size}/15 แผน`;
+        countEl.textContent = `${this.activePlans.size}/15 แผนที่เลือก`;
       }
     } else {
       this.render();
@@ -202,7 +211,7 @@ export class PlanSelector {
               <span class="plan-swatch" style="background-color: ${color}"></span>
               <span class="plan-name">${planName}</span>
               ${returnBadge ? `<span class="plan-return-pill ${return1Y >= 0 ? 'up' : 'down'}">${returnBadge}</span>` : ''}
-              ${isPrimary ? '<span class="primary-tag">หลัก</span>' : ''}
+              <span class="primary-tag" style="display: ${isPrimary ? 'inline-block' : 'none'}">หลัก</span>
             </div>
             <button class="btn-only-this" data-only="${planName}" title="เลือกดูเฉพาะแผนนี้">เฉพาะ</button>
           </div>

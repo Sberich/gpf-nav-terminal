@@ -31,7 +31,9 @@ class MockElement {
     this.parentNode = null;
     this.classList = new MockClassList();
     this.dataset = {};
-    this.style = {};
+    this.style = {
+      getPropertyValue: (prop) => this.style[prop] || ''
+    };
     this.attributes = {};
     this.listeners = {};
     this._innerHTML = '';
@@ -100,7 +102,7 @@ class MockElement {
     if (this.listeners[event.type]) {
       this.listeners[event.type].forEach(fn => fn(event));
     }
-    if (event.bubbles && this.parentNode) {
+    if (event.bubbles && this.parentNode && typeof this.parentNode.dispatchEvent === 'function') {
       this.parentNode.dispatchEvent(event);
     }
     return true;
@@ -201,7 +203,35 @@ async function runTests() {
   // Test setPlan
   metricCards.setPlan('แผนทองคำ');
   assert.ok(mockContainer.innerHTML.includes('แผนทองคำ'), 'Card must update to display new plan title or values');
-  console.log('✓ MetricCards passed');
+
+  // Test null-handling in MetricCards (no false profit badge)
+  const summaryWithNull = {
+    ...summary,
+    plans: {
+      ...summary.plans,
+      'แผนทดสอบใหม่': {
+        key: 'แผนทดสอบใหม่',
+        category: 'special',
+        color: '#999999',
+        latestNav: 10.0,
+        change: null,
+        changePct: null,
+        returns: {
+          YTD: null,
+          '1Y': null,
+          '3Y_annualized': null,
+          '5Y_annualized': null
+        },
+        ath: { nav: 10.0, date: '2026-11-11' },
+        atl: { nav: 10.0, date: '2026-11-11' }
+      }
+    }
+  };
+  metricCards.setData(summaryWithNull, 'แผนทดสอบใหม่');
+  assert.ok(!mockContainer.innerHTML.includes('▲ กำไร'), 'Must not display false profit badge for null YTD');
+  assert.ok(!mockContainer.innerHTML.includes('▲ บวกรอบปี'), 'Must not display false positive badge for null 1Y');
+  assert.ok(mockContainer.innerHTML.includes('badge-neutral'), 'Must display badge-neutral for null return');
+  console.log('✓ MetricCards passed (including null-return safety)');
 
   // Test 3: PlanSelector Component
   console.log('[Test 3] Verifying PlanSelector.js...');
@@ -209,8 +239,10 @@ async function runTests() {
   assert.ok(PlanSelector || renderPlanSelector, 'PlanSelector component must be exported');
 
   const selectorContainer = new MockElement('div');
+  let eventDispatches = 0;
   let dispatchedEvent = null;
   selectorContainer.addEventListener('plan-change', (e) => {
+    eventDispatches++;
     dispatchedEvent = e;
   });
 
@@ -240,11 +272,17 @@ async function runTests() {
   // Verify select all & select only this quick buttons
   assert.ok(html.includes('เลือกทั้งหมด') || html.includes('select-all'), 'Must have "เลือกทั้งหมด" button');
 
-  // Verify plan-change event dispatch
+  // Verify elements for custom-check and primary-tag
+  assert.ok(html.includes('custom-check'), 'Must render custom-check element');
+  assert.ok(html.includes('primary-tag'), 'Must render primary-tag element');
+
+  // Verify plan-change single event dispatch (no duplicates)
+  eventDispatches = 0;
   planSelector.selectPlan('แผนทองคำ');
+  assert.strictEqual(eventDispatches, 1, 'plan-change event must be dispatched exactly once per action');
   assert.ok(dispatchedEvent, 'plan-change event must be dispatched on plan selection');
   assert.strictEqual(dispatchedEvent.detail.primaryPlan, 'แผนทองคำ', 'dispatchedEvent primaryPlan must be แผนทองคำ');
-  console.log('✓ PlanSelector passed');
+  console.log('✓ PlanSelector passed (including deduplicated event dispatch)');
 
   // Test 4: CSS Components
   console.log('[Test 4] Verifying components.css...');
@@ -255,7 +293,10 @@ async function runTests() {
   assert.ok(cssContent.includes('grid-template-columns'), 'components.css must use grid layout');
   assert.ok(cssContent.includes('.plan-selector') || cssContent.includes('.plan-category'), 'components.css must style plan selector');
   assert.ok(cssContent.includes('.plan-pill'), 'components.css must style .plan-pill');
-  console.log('✓ components.css passed');
+  assert.ok(cssContent.includes('.plan-pill.is-selected .custom-check'), 'components.css must style selected custom check');
+  assert.ok(cssContent.includes('.plan-pill:not(.is-selected) .custom-check'), 'components.css must style unselected custom check');
+  assert.ok(cssContent.includes('.plan-pill.is-primary .primary-tag'), 'components.css must style primary tag visibility');
+  console.log('✓ components.css passed (including custom-check and primary-tag styles)');
 
   // Test 5: main.css & main.js integration
   console.log('[Test 5] Verifying main.css & main.js integration...');

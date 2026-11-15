@@ -117,6 +117,12 @@
   color: var(--down);
 }
 
+.metric-change-row.trend-neutral,
+.metric-main-value.trend-neutral,
+.trend-neutral {
+  color: var(--muted);
+}
+
 .trend-arrow {
   font-size: 0.75rem;
 }
@@ -163,6 +169,11 @@
 }
 
 .badge.badge-range {
+  background-color: var(--bg3);
+  color: var(--muted);
+}
+
+.badge.badge-neutral {
   background-color: var(--bg3);
   color: var(--muted);
 }
@@ -455,9 +466,17 @@
   width: 14px;
   height: 14px;
   border-radius: 3px;
-  border: 1.5px solid var(--border);
+  border: 1.5px solid var(--plan-color, var(--border));
   display: inline-block;
   transition: all 0.15s ease;
+}
+
+.plan-pill.is-selected .custom-check {
+  background-color: var(--plan-color);
+}
+
+.plan-pill:not(.is-selected) .custom-check {
+  background-color: transparent !important;
 }
 
 .plan-info {
@@ -498,12 +517,17 @@
 }
 
 .primary-tag {
+  display: none;
   font-size: 0.65rem;
   font-weight: 700;
   color: var(--accent);
   background-color: rgba(56, 139, 253, 0.15);
   padding: 1px 5px;
   border-radius: 4px;
+}
+
+.plan-pill.is-primary .primary-tag {
+  display: inline-block;
 }
 
 .btn-only-this {

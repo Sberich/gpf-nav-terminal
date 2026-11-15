@@ -85,23 +85,38 @@ export class MetricCards {
 
     const latestDate = this.summaryData.latestDate || '';
     const thaiDate = formatThaiDate(latestDate);
-    const isUp = (plan.change || 0) >= 0;
-    const arrow = isUp ? '▲' : '▼';
-    const trendClass = isUp ? 'trend-up' : 'trend-down';
+    
+    // 1D Change
+    const hasChange = plan.change != null && !isNaN(plan.change);
+    const isUp = hasChange && Number(plan.change) >= 0;
+    const arrow = !hasChange ? '' : (isUp ? '▲' : '▼');
+    const trendClass = !hasChange ? 'trend-neutral' : (isUp ? 'trend-up' : 'trend-down');
 
-    const ytdVal = plan.returns?.YTD ?? 0;
-    const ytdIsUp = ytdVal >= 0;
-    const ytdTrendClass = ytdIsUp ? 'trend-up' : 'trend-down';
+    // YTD Return: Handle null explicitly without false profit badge
+    const ytdVal = plan.returns?.YTD;
+    const hasYtd = ytdVal != null && !isNaN(ytdVal);
+    const ytdIsUp = hasYtd && Number(ytdVal) >= 0;
+    const ytdTrendClass = !hasYtd ? 'trend-neutral' : (ytdIsUp ? 'trend-up' : 'trend-down');
+    const ytdBadgeClass = !hasYtd ? 'badge-neutral' : ytdTrendClass;
+    const ytdBadgeText = !hasYtd ? '-' : (ytdIsUp ? '▲ กำไร' : '▼ ขาดทุน');
 
-    const oneYearVal = plan.returns?.['1Y'] ?? 0;
-    const oneYearIsUp = oneYearVal >= 0;
-    const oneYearTrendClass = oneYearIsUp ? 'trend-up' : 'trend-down';
+    // 1Y Return: Handle null explicitly
+    const oneYearVal = plan.returns?.['1Y'];
+    const has1Y = oneYearVal != null && !isNaN(oneYearVal);
+    const oneYearIsUp = has1Y && Number(oneYearVal) >= 0;
+    const oneYearTrendClass = !has1Y ? 'trend-neutral' : (oneYearIsUp ? 'trend-up' : 'trend-down');
+    const oneYearBadgeClass = !has1Y ? 'badge-neutral' : oneYearTrendClass;
+    const oneYearBadgeText = !has1Y ? '-' : (oneYearIsUp ? '▲ บวกรอบปี' : '▼ ลบรอบปี');
 
+    // CAGR (3Y / 5Y)
     const cagr3Y = plan.returns?.['3Y_annualized'];
     const cagr5Y = plan.returns?.['5Y_annualized'];
     const cum3Y = plan.returns?.['3Y_cumulative'];
     const cum5Y = plan.returns?.['5Y_cumulative'];
+    const cagr3YClass = cagr3Y == null ? 'trend-neutral' : (cagr3Y >= 0 ? 'trend-up' : 'trend-down');
+    const cagr5YClass = cagr5Y == null ? 'trend-neutral' : (cagr5Y >= 0 ? 'trend-up' : 'trend-down');
 
+    // ATH / ATL
     const athNav = formatNav(plan.ath?.nav);
     const athDate = formatThaiDate(plan.ath?.date);
     const atlNav = formatNav(plan.atl?.nav);
@@ -124,7 +139,7 @@ export class MetricCards {
               <span class="nav-unit">฿/หน่วย</span>
             </div>
             <div class="metric-change-row ${trendClass}">
-              <span class="trend-arrow">${arrow}</span>
+              ${arrow ? `<span class="trend-arrow">${arrow}</span>` : ''}
               <span class="change-amount">${formatChange(plan.change)}</span>
               <span class="change-pct">(${formatPct(plan.changePct)})</span>
             </div>
@@ -139,8 +154,8 @@ export class MetricCards {
         <div class="metric-card card-ytd">
           <div class="card-header">
             <span class="card-title">ผลตอบแทนปีนี้ (YTD)</span>
-            <span class="badge ${ytdTrendClass}">
-              ${ytdIsUp ? '▲ กำไร' : '▼ ขาดทุน'}
+            <span class="badge ${ytdBadgeClass}">
+              ${ytdBadgeText}
             </span>
           </div>
           <div class="card-body">
@@ -160,8 +175,8 @@ export class MetricCards {
         <div class="metric-card card-1y">
           <div class="card-header">
             <span class="card-title">ผลตอบแทน 1 ปี (1Y)</span>
-            <span class="badge ${oneYearTrendClass}">
-              ${oneYearIsUp ? '▲ บวกรอบปี' : '▼ ลบรอบปี'}
+            <span class="badge ${oneYearBadgeClass}">
+              ${oneYearBadgeText}
             </span>
           </div>
           <div class="card-body">
@@ -187,14 +202,14 @@ export class MetricCards {
             <div class="cagr-dual-row">
               <div class="cagr-item">
                 <span class="cagr-label">3 ปีเฉลี่ย:</span>
-                <span class="cagr-val ${cagr3Y != null && cagr3Y >= 0 ? 'trend-up' : 'trend-down'}">
+                <span class="cagr-val ${cagr3YClass}">
                   ${cagr3Y != null ? formatPct(cagr3Y) : '-'}
                 </span>
               </div>
               <div class="cagr-divider"></div>
               <div class="cagr-item">
                 <span class="cagr-label">5 ปีเฉลี่ย:</span>
-                <span class="cagr-val ${cagr5Y != null && cagr5Y >= 0 ? 'trend-up' : 'trend-down'}">
+                <span class="cagr-val ${cagr5YClass}">
                   ${cagr5Y != null ? formatPct(cagr5Y) : '-'}
                 </span>
               </div>
