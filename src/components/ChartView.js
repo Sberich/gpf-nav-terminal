@@ -1,11 +1,40 @@
 /**
- * Interactive Multi-Series ApexCharts Component
+ * Interactive Multi-Series ApexCharts Component - Trading Terminal Edition
  * Displays GPF NAV historical trends with timeframe range filtering,
- * synchronized timeline, custom tooltip, active plan filtering, and theme reactivity.
+ * synchronized timeline, custom tooltip, active plan filtering, theme reactivity,
+ * and dual mode: "NAV จริง (฿)" vs "% เปลี่ยนแปลง (%)" (Base 0% comparison).
  */
 
 import navService, { fetchChartData, fetchFullHistory, fetchSummary } from '../services/navService.js';
 import pinService from '../services/pinService.js';
+
+/**
+ * Toast Notification Utility
+ */
+export function showToast(message, duration = 2800) {
+  if (typeof document === 'undefined') return;
+  let container = document.getElementById('gpf-toast-container');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'gpf-toast-container';
+    container.className = 'gpf-toast-container';
+    document.body.appendChild(container);
+  }
+
+  const toast = document.createElement('div');
+  toast.className = 'gpf-toast';
+  toast.innerHTML = `<span>${message}</span>`;
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.classList.add('fade-out');
+    setTimeout(() => {
+      if (toast.parentNode) {
+        toast.parentNode.removeChild(toast);
+      }
+    }, 300);
+  }, duration);
+}
 
 export const TIMEFRAMES = ['1M', '3M', '6M', 'YTD', '1Y', '3Y', '5Y', 'ALL'];
 
@@ -98,7 +127,7 @@ export function getPlanColor(planName, summaryData = null) {
 
 /**
  * Slice and transform series data based on selected timeframe, active plans,
- * and data resolution requirements (history for <= 1Y, chart for > 1Y).
+ * data resolution requirements, and display mode ('nav' | 'pct').
  */
 export function sliceSeriesData({
   timeframe = '1Y',
@@ -106,7 +135,8 @@ export function sliceSeriesData({
   historyData = null,
   chartData = null,
   summaryData = null,
-  referenceDate = null
+  referenceDate = null,
+  mode = 'nav'
 }) {
   const activeList = Array.isArray(activePlans)
     ? activePlans
@@ -135,6 +165,8 @@ export function sliceSeriesData({
   const isShortRange = ['1M', '3M', '6M', 'YTD', '1Y'].includes(timeframe);
   const useHistory = isShortRange && Boolean(historyData && historyData.length > 0);
 
+  let rawResult = null;
+
   if (useHistory) {
     const filtered = cutoffStr
       ? historyData.filter(d => d.date >= cutoffStr)
@@ -154,16 +186,13 @@ export function sliceSeriesData({
 
     const colors = series.map(s => getPlanColor(s.name, summaryData));
 
-    return {
+    rawResult = {
       source: 'history',
       timeframe,
       series,
       colors
     };
-  }
-
-  // Use chartData fallback
-  if (chartData && chartData.dates) {
+  } else if (chartData && chartData.dates) {
     const startIdx = cutoffStr
       ? chartData.dates.findIndex(d => d >= cutoffStr)
       : 0;
@@ -183,20 +212,53 @@ export function sliceSeriesData({
 
     const colors = series.map(s => getPlanColor(s.name, summaryData));
 
-    return {
+    rawResult = {
       source: 'chart',
       timeframe,
       series,
       colors
     };
+  } else {
+    rawResult = {
+      source: 'empty',
+      timeframe,
+      series: [],
+      colors: []
+    };
   }
 
-  return {
-    source: 'empty',
-    timeframe,
-    series: [],
-    colors: []
-  };
+  // If mode is 'pct', normalize each series so its first valid non-zero point is 0.00%
+  if (mode === 'pct' && rawResult.series.length > 0) {
+    const normalizedSeries = rawResult.series.map(s => {
+      let baseVal = null;
+      for (const pt of s.data) {
+        const v = pt[1];
+        if (v != null && !isNaN(v) && v > 0) {
+          baseVal = v;
+          break;
+        }
+      }
+
+      const normalizedData = s.data.map(([ts, val]) => {
+        if (val == null || isNaN(val) || !baseVal) return [ts, null];
+        const pct = ((val - baseVal) / baseVal) * 100;
+        return [ts, Number(pct.toFixed(2))];
+      });
+
+      return {
+        name: s.name,
+        data: normalizedData
+      };
+    });
+
+    return {
+      ...rawResult,
+      mode: 'pct',
+      series: normalizedSeries
+    };
+  }
+
+  return rawResult;
 }
 
 let _ApexChartsClass = null;
@@ -230,11 +292,37 @@ export function buildApexOptions({
   series = [],
   colors = [],
   themeMode = 'dark',
-  annotations = null
+  annotations = null,
+  mode = 'nav'
 }) {
   const isDark = themeMode === 'dark';
   const textColor = isDark ? '#8b949e' : '#57606a';
-  const borderColor = isDark ? '#30363d' : '#d0d7de';
+  const borderColor = isDark ? '#1f293d' : '#d0d7de';
+  const isPct = mode === 'pct';
+
+  // Merge custom annotations with zero-line in pct mode
+  const mergedAnnotations = annotations ? { ...annotations } : { yaxis: [] };
+  if (!mergedAnnotations.yaxis) mergedAnnotations.yaxis = [];
+  if (isPct) {
+    const hasZero = mergedAnnotations.yaxis.some(a => a.y === 0);
+    if (!hasZero) {
+      mergedAnnotations.yaxis.push({
+        y: 0,
+        borderColor: '#8b949e',
+        strokeDashArray: 4,
+        label: {
+          text: '0.00% (จุดอ้างอิง)',
+          borderColor: '#8b949e',
+          style: {
+            color: '#ffffff',
+            background: '#8b949e',
+            fontSize: '11px',
+            fontFamily: 'Sarabun, sans-serif'
+          }
+        }
+      });
+    }
+  }
 
   return {
     chart: {
@@ -243,10 +331,10 @@ export function buildApexOptions({
       animations: {
         enabled: true,
         easing: 'easeinout',
-        speed: 600,
+        speed: 500,
         dynamicAnimation: {
           enabled: true,
-          speed: 350
+          speed: 300
         }
       },
       toolbar: {
@@ -257,7 +345,7 @@ export function buildApexOptions({
     },
     series,
     colors,
-    annotations: annotations || { yaxis: [] },
+    annotations: mergedAnnotations,
     stroke: {
       curve: 'smooth',
       width: 2.5
@@ -268,7 +356,7 @@ export function buildApexOptions({
         style: {
           colors: textColor,
           fontFamily: 'Sarabun, sans-serif',
-          fontSize: '12px'
+          fontSize: '11px'
         },
         formatter: (val, timestamp) => {
           const ts = timestamp || val;
@@ -293,10 +381,14 @@ export function buildApexOptions({
         style: {
           colors: textColor,
           fontFamily: 'Sarabun, sans-serif',
-          fontSize: '12px'
+          fontSize: '11px'
         },
         formatter: (val) => {
           if (val == null || isNaN(val)) return '';
+          if (isPct) {
+            const sign = val > 0 ? '+' : '';
+            return `${sign}${Number(val).toFixed(2)}%`;
+          }
           return Number(val).toFixed(2);
         }
       },
@@ -329,12 +421,20 @@ export function buildApexOptions({
         names.forEach((name, i) => {
           const val = srs?.[i]?.[dataPointIndex];
           const color = clrs[i] || '#388bfd';
-          const displayVal = val != null && !isNaN(val) ? Number(val).toFixed(4) : '-';
+          let displayVal = '-';
+          if (val != null && !isNaN(val)) {
+            if (isPct) {
+              const sign = val > 0 ? '+' : '';
+              displayVal = `${sign}${Number(val).toFixed(2)}%`;
+            } else {
+              displayVal = `${Number(val).toFixed(4)} ฿`;
+            }
+          }
           rowsHtml += `
             <div class="chart-tooltip-row">
               <span class="chart-tooltip-dot" style="background-color: ${color}"></span>
               <span class="chart-tooltip-name">${name}:</span>
-              <span class="chart-tooltip-val">${displayVal}</span>
+              <span class="chart-tooltip-val ${isPct && val > 0 ? 'up' : (isPct && val < 0 ? 'down' : '')}">${displayVal}</span>
             </div>
           `;
         });
@@ -384,13 +484,24 @@ export class ChartView {
     this.historyData = options.historyData || null;
     this.summaryData = options.summaryData || null;
     this.activePlans = new Set(options.activePlans || ['แผนเชิงรุก 35']);
+    this.primaryPlan = options.primaryPlan || (options.activePlans && options.activePlans[0]) || 'แผนเชิงรุก 35';
     this.currentTimeframe = options.defaultTimeframe || '1Y';
+    this.currentMode = options.defaultMode || 'nav'; // 'nav' | 'pct'
     this.currentTheme = options.theme || (typeof document !== 'undefined' && document.documentElement?.getAttribute('data-theme')) || 'dark';
 
+    this.isAutoFit = (typeof localStorage !== 'undefined' && localStorage.getItem('gpf_chart_autofit') === 'true');
+    this.chartHeight = 450;
     this.chart = null;
     this.ApexCharts = options.ApexCharts || null;
     this._handleClick = this._handleClick.bind(this);
     this._handlePinsChanged = this._handlePinsChanged.bind(this);
+    this._handleChartDblClick = this._handleChartDblClick.bind(this);
+  }
+
+  setPrimaryPlan(planName) {
+    if (planName) {
+      this.primaryPlan = planName;
+    }
   }
 
   /**
@@ -399,7 +510,6 @@ export class ChartView {
   async init() {
     if (!this.container) return;
 
-    // Load datasets if not provided
     try {
       if (!this.chartData) {
         this.chartData = await fetchChartData();
@@ -430,41 +540,121 @@ export class ChartView {
     }).join('');
 
     this.container.innerHTML = `
-      <div class="chart-wrapper">
+      <div class="chart-wrapper trading-chart-card">
         <div class="chart-header">
           <div class="chart-title-area">
             <h3 class="chart-title">เปรียบเทียบมูลค่าหน่วยลงทุน (NAV)</h3>
-            <span class="chart-subtitle">แสดงข้อมูลแนวโน้มย้อนหลังตามช่วงเวลา</span>
+            <span class="chart-subtitle">แสดงข้อมูลย้อนหลังตามช่วงเวลาและเปรียบเทียบผลตอบแทน · ดับเบิลคลิกบนกราฟเพื่อปักหมุด</span>
           </div>
           <div class="chart-toolbar">
+            <!-- Mode Toggle: NAV จริง vs % เปลี่ยนแปลง -->
+            <div class="chart-mode-group" role="group" aria-label="โหมดการแสดงผล">
+              <button class="mode-btn ${this.currentMode === 'nav' ? 'is-active' : ''}" data-mode="nav" title="แสดงมูลค่าหน่วยลงทุนจริง (บาท)">NAV จริง</button>
+              <button class="mode-btn ${this.currentMode === 'pct' ? 'is-active' : ''}" data-mode="pct" title="เปรียบเทียบผลตอบแทนแบบ % (Base 0% จากวันแรกของช่วงที่เลือก)">% เปลี่ยนแปลง</button>
+            </div>
+
+            <!-- Timeframe Group -->
             <div class="timeframe-group" role="group" aria-label="ช่วงเวลาแสดงผล">
               ${btnsHtml}
             </div>
+
+            <!-- Chart Auto-Fit Height Toggle -->
+            <button class="chart-action-btn ${this.isAutoFit ? 'is-active' : ''}" id="btn-chart-autofit" title="ขยายกราฟให้พอดีความสูงหน้าจอ (Auto-Fit) หรือคืนค่าขนาดเดิม">
+              <span>${this.isAutoFit ? '↕ ขนาดมาตรฐาน' : '⛶ พอดีหน้าจอ'}</span>
+            </button>
           </div>
         </div>
+
+        <div class="normalize-banner" id="normalize-banner" style="display: ${this.currentMode === 'pct' ? 'flex' : 'none'};">
+          <span class="banner-icon">📊</span>
+          <span class="banner-text">โหมด % เปลี่ยนแปลง — ทุกแผนเริ่มต้นที่ 0% จากวันแรกในช่วงที่เลือก เพื่อเปรียบเทียบผลตอบแทนได้อย่างเท่าเทียม</span>
+        </div>
+
         <div class="chart-render-area" id="apexcharts-area"></div>
+
+        <!-- Draggable Resizer Bar -->
+        <div class="chart-resizer" id="chart-resizer" title="คลิกลากขึ้นลงเพื่อปรับความสูงกราฟ">
+          <div class="resizer-handle"></div>
+        </div>
       </div>
     `;
 
-    // Add click listeners to timeframe buttons
-    const btnElements = this.container.querySelectorAll
+    // Add click listeners to buttons
+    const tfBtns = this.container.querySelectorAll
       ? this.container.querySelectorAll('.timeframe-btn')
       : [];
-    
-    if (btnElements && btnElements.length > 0) {
-      btnElements.forEach(btn => {
-        btn.addEventListener('click', this._handleClick);
-      });
+    if (tfBtns && tfBtns.length > 0) {
+      tfBtns.forEach(btn => btn.addEventListener('click', this._handleClick));
+    }
+
+    const modeBtns = this.container.querySelectorAll
+      ? this.container.querySelectorAll('.mode-btn')
+      : [];
+    if (modeBtns && modeBtns.length > 0) {
+      modeBtns.forEach(btn => btn.addEventListener('click', this._handleClick));
+    }
+
+    const fitBtn = this.container.querySelector
+      ? this.container.querySelector('#btn-chart-autofit')
+      : null;
+    if (fitBtn) {
+      fitBtn.addEventListener('click', this._handleClick);
     }
   }
 
   _handleClick(e) {
-    const btn = e.target.closest ? e.target.closest('.timeframe-btn') : e.target;
+    const target = e.target || e;
+    const btn = target.closest ? target.closest('.timeframe-btn, .mode-btn, #btn-chart-autofit') : target;
     if (!btn) return;
+
+    if (btn.id === 'btn-chart-autofit' || (btn.closest && btn.closest('#btn-chart-autofit'))) {
+      this.toggleAutoFit();
+      return;
+    }
+
+    // Handle timeframe button click
     const timeframe = btn.dataset?.timeframe || btn.getAttribute?.('data-timeframe');
     if (timeframe && TIMEFRAMES.includes(timeframe)) {
       this.setTimeframe(timeframe);
+      return;
     }
+
+    // Handle mode button click
+    const mode = btn.dataset?.mode || btn.getAttribute?.('data-mode');
+    if (mode && (mode === 'nav' || mode === 'pct')) {
+      this.setMode(mode);
+    }
+  }
+
+  /**
+   * Switch between 'nav' (Baht) and 'pct' (Base 0% return)
+   */
+  setMode(newMode) {
+    if (newMode !== 'nav' && newMode !== 'pct') return;
+    if (this.currentMode === newMode) return;
+
+    this.currentMode = newMode;
+
+    // Update active button state
+    const modeBtns = this.container.querySelectorAll ? this.container.querySelectorAll('.mode-btn') : [];
+    if (modeBtns && modeBtns.length > 0) {
+      modeBtns.forEach(btn => {
+        const m = btn.dataset?.mode || btn.getAttribute?.('data-mode');
+        if (m === newMode) {
+          btn.classList.add('is-active');
+        } else {
+          btn.classList.remove('is-active');
+        }
+      });
+    }
+
+    // Toggle normalize banner
+    const banner = this.container.querySelector ? this.container.querySelector('#normalize-banner') : null;
+    if (banner && banner.style) {
+      banner.style.display = newMode === 'pct' ? 'flex' : 'none';
+    }
+
+    this.updateChartData(true);
   }
 
   /**
@@ -472,28 +662,35 @@ export class ChartView {
    */
   getAnnotations() {
     const yaxis = [];
-    const activeList = Array.from(this.activePlans);
-    for (const planName of activeList) {
-      const pins = pinService.getPinsForPlan(planName);
-      const color = getPlanColor(planName, this.summaryData);
-      for (const pin of pins) {
-        const noteStr = pin.note ? ` (${pin.note})` : '';
-        yaxis.push({
-          y: pin.value,
-          borderColor: color,
-          strokeDashArray: 4,
-          label: {
-            text: `📌 ${planName} ${pin.value.toFixed(4)}${noteStr}`,
+    // Only show absolute price pins when in 'nav' mode
+    if (this.currentMode === 'nav') {
+      const activeList = Array.from(this.activePlans);
+      for (const planName of activeList) {
+        const pins = pinService.getPinsForPlan(planName);
+        const color = getPlanColor(planName, this.summaryData);
+        for (const pin of pins) {
+          const noteStr = pin.note ? ` (${pin.note})` : '';
+          yaxis.push({
+            y: pin.value,
             borderColor: color,
-            style: {
-              color: '#ffffff',
-              background: color,
-              fontSize: '11px',
-              fontWeight: 600,
-              fontFamily: 'Sarabun, sans-serif'
+            strokeDashArray: 4,
+            label: {
+              text: `📌 ${planName} ${pin.value.toFixed(4)}${noteStr}`,
+              borderColor: color,
+              position: 'left',
+              textAnchor: 'start',
+              offsetX: 8,
+              offsetY: 0,
+              style: {
+                color: '#ffffff',
+                background: color,
+                fontSize: '11px',
+                fontWeight: 600,
+                fontFamily: 'Sarabun, sans-serif'
+              }
             }
-          }
-        });
+          });
+        }
       }
     }
     return { yaxis };
@@ -524,24 +721,166 @@ export class ChartView {
       historyData: this.historyData,
       chartData: this.chartData,
       summaryData: this.summaryData,
-      referenceDate: this.options.referenceDate
+      referenceDate: this.options.referenceDate,
+      mode: this.currentMode
     });
 
     const options = buildApexOptions({
       series: sliced.series,
       colors: sliced.colors,
       themeMode: this.currentTheme,
-      annotations: this.getAnnotations()
+      annotations: this.getAnnotations(),
+      mode: this.currentMode
     });
+
+    if (this.isAutoFit) {
+      const fitH = this.calculateChartHeight();
+      if (fitH && fitH !== 450) {
+        options.chart.height = fitH;
+      }
+    }
 
     this.chart = new this.ApexCharts(renderArea, options);
     if (typeof this.chart.render === 'function') {
       await this.chart.render();
     }
 
+    if (renderArea && typeof renderArea.addEventListener === 'function') {
+      renderArea.addEventListener('dblclick', this._handleChartDblClick);
+    }
+    this._bindResizer();
+
     if (typeof document !== 'undefined') {
       document.addEventListener('pins-changed', this._handlePinsChanged);
     }
+  }
+
+  _handleChartDblClick(e) {
+    if (this.currentMode !== 'nav') {
+      showToast('⚠️ การปักหมุดราคาใช้ได้เฉพาะในโหมด "NAV จริง"');
+      return;
+    }
+
+    const targetPlan = this.primaryPlan || (this.activePlans && this.activePlans.size > 0 ? Array.from(this.activePlans)[0] : 'แผนเชิงรุก 35');
+    if (!targetPlan) return;
+
+    const renderArea = this.container?.querySelector ? this.container.querySelector('#apexcharts-area') : null;
+    if (!renderArea) return;
+
+    const grid = renderArea.querySelector('.apexcharts-grid') || renderArea.querySelector('.apexcharts-inner') || renderArea;
+    const rect = grid.getBoundingClientRect ? grid.getBoundingClientRect() : null;
+
+    if (!rect || rect.height <= 0) return;
+    if (e.clientY < rect.top - 15 || e.clientY > rect.bottom + 15) return;
+
+    const clientY = Math.max(rect.top, Math.min(rect.bottom, e.clientY));
+    const ratio = 1 - ((clientY - rect.top) / rect.height);
+
+    let pinPrice = null;
+    const globals = this.chart?.w?.globals;
+    const minY = Array.isArray(globals?.minYArr) ? globals.minYArr[0] : (globals?.minY ?? null);
+    const maxY = Array.isArray(globals?.maxYArr) ? globals.maxYArr[0] : (globals?.maxY ?? null);
+
+    if (minY != null && maxY != null && !isNaN(minY) && !isNaN(maxY) && maxY > minY) {
+      const calculatedVal = minY + ratio * (maxY - minY);
+      pinPrice = Number(calculatedVal.toFixed(4));
+    } else {
+      const planSummary = this.summaryData?.plans?.[targetPlan];
+      pinPrice = planSummary?.current_nav || 30.0;
+    }
+
+    if (!pinPrice || isNaN(pinPrice) || pinPrice <= 0) return;
+
+    // Check if user clicked near an existing pin of this plan (within 0.8% threshold)
+    const existingPins = pinService.getPinsForPlan(targetPlan);
+    const matchPin = existingPins.find(p => Math.abs(p.value - pinPrice) / p.value < 0.008);
+
+    if (matchPin) {
+      pinService.removePin(targetPlan, matchPin.id);
+      showToast(`🗑️ ลบหมุดราคา ${matchPin.value.toFixed(4)} (${targetPlan}) แล้ว`);
+    } else {
+      pinService.addPin(targetPlan, pinPrice, 'ดับเบิลคลิกจากกราฟ');
+      showToast(`📌 ปักหมุด ${targetPlan} ที่ราคา ${pinPrice.toFixed(4)} เรียบร้อย`);
+    }
+  }
+
+  toggleAutoFit() {
+    this.isAutoFit = !this.isAutoFit;
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('gpf_chart_autofit', this.isAutoFit ? 'true' : 'false');
+    }
+
+    const fitBtn = this.container?.querySelector ? this.container.querySelector('#btn-chart-autofit') : null;
+    if (fitBtn) {
+      if (this.isAutoFit) {
+        fitBtn.classList.add('is-active');
+        fitBtn.innerHTML = '<span>↕ ขนาดมาตรฐาน</span>';
+      } else {
+        fitBtn.classList.remove('is-active');
+        fitBtn.innerHTML = '<span>⛶ พอดีหน้าจอ</span>';
+      }
+    }
+
+    const targetHeight = this.calculateChartHeight();
+    if (this.chart && typeof this.chart.updateOptions === 'function') {
+      this.chart.updateOptions({
+        chart: { height: targetHeight }
+      }, false, true);
+    }
+
+    if (this.isAutoFit) {
+      showToast('⛶ ขยายกราฟเต็มพื้นที่หน้าจอเรียบร้อย');
+    } else {
+      showToast('↕ ปรับความสูงกราฟเป็นขนาดมาตรฐาน (450px)');
+    }
+  }
+
+  calculateChartHeight() {
+    if (this.isAutoFit && typeof window !== 'undefined' && window.innerHeight) {
+      if (window.innerWidth > 1024) {
+        const remaining = window.innerHeight - 230;
+        return Math.max(500, remaining);
+      }
+    }
+    return this.chartHeight || 450;
+  }
+
+  _bindResizer() {
+    const resizer = this.container?.querySelector ? this.container.querySelector('#chart-resizer') : null;
+    if (!resizer || typeof document === 'undefined') return;
+
+    let startY = 0;
+    let startH = 0;
+
+    const onMouseMove = (e) => {
+      const delta = e.clientY - startY;
+      const newHeight = Math.max(360, Math.min(1400, startH + delta));
+      this.chartHeight = newHeight;
+      this.isAutoFit = false;
+      const fitBtn = this.container?.querySelector ? this.container.querySelector('#btn-chart-autofit') : null;
+      if (fitBtn) {
+        fitBtn.classList.remove('is-active');
+        fitBtn.innerHTML = '<span>⛶ พอดีหน้าจอ</span>';
+      }
+      if (this.chart && typeof this.chart.updateOptions === 'function') {
+        this.chart.updateOptions({ chart: { height: newHeight } }, false, false);
+      }
+    };
+
+    const onMouseUp = () => {
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('gpf_chart_height', String(this.chartHeight));
+      }
+    };
+
+    resizer.addEventListener('mousedown', (e) => {
+      startY = e.clientY;
+      startH = this.chartHeight || 450;
+      document.addEventListener('mousemove', onMouseMove);
+      document.addEventListener('mouseup', onMouseUp);
+    });
   }
 
   _handlePinsChanged() {
@@ -599,7 +938,7 @@ export class ChartView {
   /**
    * Re-slice data and update ApexCharts series & colors
    */
-  updateChartData() {
+  updateChartData(fullOptionsUpdate = false) {
     if (!this.chart) return;
 
     const sliced = sliceSeriesData({
@@ -608,17 +947,29 @@ export class ChartView {
       historyData: this.historyData,
       chartData: this.chartData,
       summaryData: this.summaryData,
-      referenceDate: this.options.referenceDate
+      referenceDate: this.options.referenceDate,
+      mode: this.currentMode
     });
 
-    if (typeof this.chart.updateOptions === 'function') {
-      this.chart.updateOptions({
+    if (fullOptionsUpdate && typeof this.chart.updateOptions === 'function') {
+      const fullOptions = buildApexOptions({
+        series: sliced.series,
         colors: sliced.colors,
-        annotations: this.getAnnotations()
-      }, false, true);
-    }
-    if (typeof this.chart.updateSeries === 'function') {
-      this.chart.updateSeries(sliced.series, true);
+        themeMode: this.currentTheme,
+        annotations: this.getAnnotations(),
+        mode: this.currentMode
+      });
+      this.chart.updateOptions(fullOptions, true, true);
+    } else {
+      if (typeof this.chart.updateOptions === 'function') {
+        this.chart.updateOptions({
+          colors: sliced.colors,
+          annotations: this.getAnnotations()
+        }, false, true);
+      }
+      if (typeof this.chart.updateSeries === 'function') {
+        this.chart.updateSeries(sliced.series, true);
+      }
     }
   }
 
@@ -633,7 +984,7 @@ export class ChartView {
 
     const isDark = themeMode === 'dark';
     const textColor = isDark ? '#8b949e' : '#57606a';
-    const borderColor = isDark ? '#30363d' : '#d0d7de';
+    const borderColor = isDark ? '#1f293d' : '#d0d7de';
 
     this.chart.updateOptions({
       theme: {
@@ -676,6 +1027,12 @@ export class ChartView {
       const btns = this.container.querySelectorAll('.timeframe-btn');
       if (btns && btns.length > 0) {
         btns.forEach(btn => {
+          btn.removeEventListener('click', this._handleClick);
+        });
+      }
+      const modeBtns = this.container.querySelectorAll('.mode-btn');
+      if (modeBtns && modeBtns.length > 0) {
+        modeBtns.forEach(btn => {
           btn.removeEventListener('click', this._handleClick);
         });
       }

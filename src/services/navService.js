@@ -16,20 +16,20 @@ async function loadJson(primaryUrl, relativeFallback) {
 
   // In browser environments
   if (isBrowser && typeof window.fetch === 'function') {
-    try {
-      const res = await window.fetch(`${primaryUrl}?t=${Date.now()}`);
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Fallback to relative URL
+    const urls = [
+      `./${primaryUrl.replace(/^\.?\//, '')}`,
+      primaryUrl,
+      `./${relativeFallback.replace(/^\.?\//, '')}`,
+      relativeFallback
+    ];
+    for (const u of urls) {
       try {
-        const res2 = await window.fetch(`${relativeFallback}?t=${Date.now()}`);
-        if (res2.ok) {
-          return await res2.json();
+        const res = await window.fetch(`${u}?t=${Date.now()}`);
+        if (res && res.ok) {
+          return await res.json();
         }
       } catch {
-        // continue to node fallback if any
+        // continue to next URL candidate
       }
     }
   }

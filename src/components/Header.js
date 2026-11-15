@@ -53,6 +53,13 @@ const PIN_ICON = `
 </svg>
 `;
 
+export function setLatestDate(dateText) {
+  const el = document.getElementById('header-update-text');
+  if (el && dateText) {
+    el.textContent = dateText.startsWith('อัปเดต') ? dateText : `อัปเดต: ${dateText}`;
+  }
+}
+
 export function renderHeader(container) {
   if (!container) return;
 
@@ -64,14 +71,21 @@ export function renderHeader(container) {
         <div class="header-brand">
           <div class="logo-badge" title="กองทุนบำเหน็จบำนาญข้าราชการ">GPF</div>
           <div class="title-group">
-            <h1 class="logo-title">GPF NAV Dashboard</h1>
+            <h1 class="logo-title">GPF NAV Terminal</h1>
             <div class="logo-sub-row">
-              <span class="logo-sub">กองทุนบำเหน็จบำนาญข้าราชการ</span>
+              <span class="logo-sub">กระดานเทรดกองทุน กบข.</span>
               <span class="live-badge">
                 <span class="live-dot"></span>
-                <span>LIVE</span>
+                <span>TERMINAL</span>
               </span>
             </div>
+          </div>
+        </div>
+
+        <div class="header-center-info">
+          <div class="header-update-badge" id="header-update-badge" title="วันทำการล่าสุดที่มีการสรุปข้อมูล NAV">
+            <span class="update-pulse-dot"></span>
+            <span id="header-update-text">อัปเดต: วันทำการล่าสุด</span>
           </div>
         </div>
 
@@ -86,7 +100,7 @@ export function renderHeader(container) {
             <span class="btn-text">ปักหมุดราคา</span>
           </button>
 
-          <button id="btn-export-modal" class="btn-action" title="ดาวน์โหลดข้อมูล Excel / CSV">
+          <button id="btn-export-modal" class="btn-action secret-export-btn" style="display: none;" title="ดาวน์โหลดข้อมูล Excel / CSV">
             ${DOWNLOAD_ICON}
             <span class="btn-text">ดาวน์โหลดข้อมูล</span>
           </button>
@@ -100,6 +114,70 @@ export function renderHeader(container) {
   `;
 
   container.insertAdjacentHTML('afterbegin', headerHtml);
+
+  // Setup Logo Badge: Single click opens Developer Credit modal; Triple click opens secret export modal
+  let logoClickCount = 0;
+  let logoClickTimer = null;
+  const logoBadge = container.querySelector ? container.querySelector('.logo-badge') : document.querySelector('.logo-badge');
+  if (logoBadge) {
+    logoBadge.style.cursor = 'pointer';
+    logoBadge.title = 'ข้อมูลผู้พัฒนา (คลิก) / ประตูทางลับดาวน์โหลด (คลิก 3 ครั้ง)';
+    logoBadge.addEventListener('click', () => {
+      logoClickCount++;
+      clearTimeout(logoClickTimer);
+      logoClickTimer = setTimeout(() => {
+        if (logoClickCount === 1) {
+          const devEvent = new CustomEvent('open-dev-modal', { bubbles: true });
+          document.dispatchEvent(devEvent);
+          if (typeof window !== 'undefined' && window.dispatchEvent) {
+            window.dispatchEvent(devEvent);
+          }
+        }
+        logoClickCount = 0;
+      }, 350);
+
+      if (logoClickCount >= 3) {
+        logoClickCount = 0;
+        const exportBtn = document.getElementById('btn-export-modal');
+        if (exportBtn) {
+          exportBtn.click();
+        } else {
+          const exportEvent = new CustomEvent('open-export-modal', { bubbles: true });
+          document.dispatchEvent(exportEvent);
+        }
+      }
+    });
+  }
+
+  // Also clicking on logo title opens Developer Credit modal
+  const logoTitle = container.querySelector ? container.querySelector('.logo-title') : document.querySelector('.logo-title');
+  if (logoTitle) {
+    logoTitle.style.cursor = 'pointer';
+    logoTitle.title = 'ข้อมูลผู้พัฒนา';
+    logoTitle.addEventListener('click', () => {
+      const devEvent = new CustomEvent('open-dev-modal', { bubbles: true });
+      document.dispatchEvent(devEvent);
+      if (typeof window !== 'undefined' && window.dispatchEvent) {
+        window.dispatchEvent(devEvent);
+      }
+    });
+  }
+
+  // Setup Secret Doorway Keyboard Shortcut: Ctrl + Shift + E
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'E' || e.key === 'e')) {
+        e.preventDefault();
+        const exportBtn = document.getElementById('btn-export-modal');
+        if (exportBtn) {
+          exportBtn.click();
+        } else {
+          const exportEvent = new CustomEvent('open-export-modal', { bubbles: true });
+          document.dispatchEvent(exportEvent);
+        }
+      }
+    });
+  }
 
   // Setup What-If Modal Button Listener
   const whatIfBtn = document.getElementById('btn-open-whatif') || container.querySelector?.('#btn-open-whatif');

@@ -1,13 +1,18 @@
 /**
- * PlanSelector Component
- * Categorizes and renders 15 GPF investment plans across 4 sections:
+ * PlanSelector Component - Watchlist Sidebar for GPF Investment Plans
+ * Renders all 15 GPF investment plans vertically across 4 financial categories:
  * 1. แผนเชิงรุก (Active Allocation)
- * 2. ตลาดเงินและตราสารหนี้ (Fixed Income)
+ * 2. ตลาดเงินและตราสารหนี้ (Fixed Income & Money Market)
  * 3. หุ้นและอสังหาริมทรัพย์ (Equities & Real Estate)
- * 4. แผนพิเศษและทางเลือก (Specialized Plans)
+ * 4. แผนพิเศษและทางเลือก (Specialized & Alternative Plans)
  *
- * Supports multi-selection toggles for charts, primary plan selection for metric cards,
- * and quick actions ("เลือกทั้งหมด", "เลือกเฉพาะแผนนี้").
+ * Each row displays:
+ * - Color swatch dot
+ * - Checkbox toggle for multi-series chart comparison
+ * - Plan name & primary tag
+ * - Latest NAV price in monospace/tabular numerals
+ * - 1D daily percentage change pill (+ / -)
+ * - Quick actions: "เลือกทั้งหมด", "ซ่อนทั้งหมด", and "เฉพาะ" (Solo view)
  */
 
 export const PLAN_CATEGORIES = [
@@ -20,7 +25,7 @@ export const PLAN_CATEGORIES = [
   {
     id: 'fixed_income',
     title: 'ตลาดเงินและตราสารหนี้',
-    subtitle: 'Fixed Income & Money Market (3 แผน)',
+    subtitle: 'Fixed Income (3 แผน)',
     plans: ['แผนเงินฝากและตราสารหนี้ระยะสั้น', 'แผนตราสารหนี้', 'แผนตราสารหนี้ต่างประเทศ']
   },
   {
@@ -32,7 +37,7 @@ export const PLAN_CATEGORIES = [
   {
     id: 'special',
     title: 'แผนพิเศษและทางเลือก',
-    subtitle: 'Specialized & Alternative Plans (5 แผน)',
+    subtitle: 'Specialized Plans (5 แผน)',
     plans: [
       'แผนทองคำ',
       'แผนกองทุนรวมวายุภักษ์',
@@ -47,7 +52,13 @@ export class PlanSelector {
   constructor(container, options = {}) {
     this.container = typeof container === 'string' ? document.querySelector(container) : container;
     this.summaryData = options.summaryData || null;
-    this.primaryPlan = options.defaultPlan || options.primaryPlan || 'แผนเชิงรุก 35';
+
+    const savedPlan = (typeof localStorage !== 'undefined' && options.summaryData?.plans)
+      ? localStorage.getItem('gpf_primary_plan')
+      : null;
+    this.primaryPlan = (savedPlan && options.summaryData?.plans?.[savedPlan])
+      ? savedPlan
+      : (options.defaultPlan || options.primaryPlan || 'แผนเชิงรุก 35');
     
     // Set of active plans for chart comparison
     const initial = options.activePlans || [this.primaryPlan];
@@ -69,6 +80,13 @@ export class PlanSelector {
     if (!planKey) return;
     this.primaryPlan = planKey;
     this.activePlans.add(planKey);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('gpf_primary_plan', planKey);
+      }
+    } catch {
+      // ignore
+    }
     this.dispatchChange();
     this.updateActiveStyles();
   }
@@ -99,6 +117,12 @@ export class PlanSelector {
     this.updateActiveStyles();
   }
 
+  deselectAll() {
+    this.activePlans = new Set([this.primaryPlan]);
+    this.dispatchChange();
+    this.updateActiveStyles();
+  }
+
   selectOnly(planKey) {
     if (!planKey) return;
     this.activePlans = new Set([planKey]);
@@ -125,14 +149,12 @@ export class PlanSelector {
       detail,
       bubbles: true
     });
-    // Dispatch only on container with bubbles: true so document/ancestor listeners receive it once
     if (this.container && typeof this.container.dispatchEvent === 'function') {
       this.container.dispatchEvent(event);
     }
   }
 
   updateActiveStyles() {
-    // If elements are present, update classes and attributes in place, otherwise full render
     const pills = this.container?.querySelectorAll ? this.container.querySelectorAll('.plan-pill') : [];
     if (pills && pills.length > 0) {
       pills.forEach(pill => {
@@ -170,10 +192,9 @@ export class PlanSelector {
         }
       });
 
-      // Update count badge
       const countEl = this.container.querySelector ? this.container.querySelector('.selected-count-badge') : null;
       if (countEl) {
-        countEl.textContent = `${this.activePlans.size}/15 แผนที่เลือก`;
+        countEl.textContent = `${this.activePlans.size}/15 แผน`;
       }
     } else {
       this.render();
@@ -196,22 +217,33 @@ export class PlanSelector {
         const color = planInfo.color || '#2196F3';
         const isSelected = this.activePlans.has(planName);
         const isPrimary = this.primaryPlan === planName;
-        const return1Y = planInfo.returns?.['1Y'] != null ? Number(planInfo.returns['1Y']).toFixed(1) : null;
-        const returnBadge = return1Y != null ? `${return1Y >= 0 ? '+' : ''}${return1Y}%` : '';
+        
+        // Latest NAV price & 1D change
+        const navStr = planInfo.latestNav != null ? Number(planInfo.latestNav).toFixed(4) : '-';
+        const chgVal = planInfo.changePct;
+        const hasChg = chgVal != null && !isNaN(chgVal);
+        const chgIsUp = hasChg && chgVal >= 0;
+        const chgBadge = hasChg ? `${chgIsUp ? '+' : ''}${Number(chgVal).toFixed(2)}%` : '-';
+        const chgClass = !hasChg ? 'neutral' : (chgIsUp ? 'up' : 'down');
 
         pillsHtml += `
           <div class="plan-pill ${isSelected ? 'is-selected' : ''} ${isPrimary ? 'is-primary' : ''}"
                data-plan="${planName}"
                style="--plan-color: ${color}">
-            <label class="plan-checkbox-wrapper" title="เปิด/ปิดการแสดงผลในกราฟ">
+            <label class="plan-checkbox-wrapper" title="เปิด/ปิดการเปรียบเทียบในกราฟ">
               <input type="checkbox" class="plan-checkbox" data-plan="${planName}" ${isSelected ? 'checked' : ''} />
               <span class="custom-check" style="background-color: ${isSelected ? color : 'transparent'}; border-color: ${color}"></span>
             </label>
-            <div class="plan-info" title="คลิกเพื่อดูสถิติแผนนี้ในสรุปการลงทุน">
+            <div class="plan-info" title="คลิกเพื่อเลือกแผนนี้เป็นแผนอ้างอิง">
               <span class="plan-swatch" style="background-color: ${color}"></span>
-              <span class="plan-name">${planName}</span>
-              ${returnBadge ? `<span class="plan-return-pill ${return1Y >= 0 ? 'up' : 'down'}">${returnBadge}</span>` : ''}
-              <span class="primary-tag" style="display: ${isPrimary ? 'inline-block' : 'none'}">หลัก</span>
+              <div class="plan-name-wrap">
+                <span class="plan-name">${planName}</span>
+                <span class="primary-tag" style="display: ${isPrimary ? 'inline-block' : 'none'}">หลัก</span>
+              </div>
+            </div>
+            <div class="plan-price-col">
+              <span class="plan-nav-val">${navStr}</span>
+              <span class="plan-chg-pill ${chgClass}">${chgBadge}</span>
             </div>
             <button class="btn-only-this" data-only="${planName}" title="เลือกดูเฉพาะแผนนี้">เฉพาะ</button>
           </div>
@@ -224,9 +256,8 @@ export class PlanSelector {
             <div class="cat-title-wrap">
               <span class="cat-chevron">${chevron}</span>
               <span class="cat-title">${cat.title}</span>
-              <span class="cat-subtitle">${cat.subtitle}</span>
             </div>
-            <span class="cat-count-badge">${cat.plans.length} แผน</span>
+            <span class="cat-count-badge">${cat.plans.length}</span>
           </div>
           <div class="plan-pills-container ${isCollapsed ? 'hidden' : ''}">
             <div class="plan-pills">
@@ -238,19 +269,24 @@ export class PlanSelector {
     }
 
     this.container.innerHTML = `
-      <div class="plan-selector card-container animate-fade-in">
-        <div class="plan-selector-header">
-          <div class="selector-title-group">
-            <h2 class="selector-title">เลือกแผนการลงทุน (15 แผน)</h2>
-            <span class="selected-count-badge">${this.activePlans.size}/15 แผนที่เลือก</span>
+      <div class="plan-selector watchlist-sidebar-card animate-fade-in">
+        <div class="watchlist-header">
+          <div class="watchlist-title-row">
+            <span class="watchlist-title">กระดานราคา (Watchlist)</span>
+            <span class="selected-count-badge">${this.activePlans.size}/15 แผน</span>
           </div>
+          <div class="watchlist-hint">คลิกชื่อเพื่อเปลี่ยนแผนหลัก หรือติ๊กถูกเพื่อเทียบกราฟ</div>
+        </div>
+
+        <div class="plan-categories-list watchlist-scroll-area">
+          ${categoriesHtml}
+        </div>
+
+        <div class="watchlist-footer">
           <div class="selector-quick-actions">
             <button id="btn-select-all" class="btn-quick-action" title="เลือกแสดงผลทุกแผน">เลือกทั้งหมด</button>
-            <button id="btn-select-default" class="btn-quick-action" title="เลือกเฉพาะแผนหลักปัจจุบัน">เลือกเฉพาะแผนหลัก</button>
+            <button id="btn-select-default" class="btn-quick-action" title="ซ่อนแผนอื่น เหลือเฉพาะแผนหลัก">ซ่อนทั้งหมด</button>
           </div>
-        </div>
-        <div class="plan-categories-list">
-          ${categoriesHtml}
         </div>
       </div>
     `;
@@ -267,10 +303,10 @@ export class PlanSelector {
       selectAllBtn.addEventListener('click', () => this.selectAll());
     }
 
-    // Quick action: Select Default / Primary only
+    // Quick action: Select Default / Deselect others
     const selectDefaultBtn = this.container.querySelector ? this.container.querySelector('#btn-select-default') : null;
     if (selectDefaultBtn && typeof selectDefaultBtn.addEventListener === 'function') {
-      selectDefaultBtn.addEventListener('click', () => this.selectOnly(this.primaryPlan));
+      selectDefaultBtn.addEventListener('click', () => this.deselectAll());
     }
 
     // Category accordion toggle
@@ -292,10 +328,19 @@ export class PlanSelector {
       pills.forEach(pill => {
         const planKey = pill.dataset?.plan || pill.getAttribute('data-plan');
 
-        // Clicking plan info selects it as primary
+        // Clicking plan info or row sets it as primary
         const infoEl = pill.querySelector ? pill.querySelector('.plan-info') : null;
         if (infoEl && typeof infoEl.addEventListener === 'function') {
           infoEl.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.selectPlan(planKey);
+          });
+        }
+
+        // Clicking price col also selects as primary
+        const priceCol = pill.querySelector ? pill.querySelector('.plan-price-col') : null;
+        if (priceCol && typeof priceCol.addEventListener === 'function') {
+          priceCol.addEventListener('click', (e) => {
             e.stopPropagation();
             this.selectPlan(planKey);
           });
