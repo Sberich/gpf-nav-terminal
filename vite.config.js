@@ -6,6 +6,14 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    chunkSizeWarningLimit: 650,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['apexcharts', 'flatpickr'],
+        },
+      },
+    },
   },
   server: {
     port: 3000,
