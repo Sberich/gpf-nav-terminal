@@ -432,9 +432,15 @@ def update_nav(
     # 5. Optionally invoke export generator if available
     try:
         from generate_exports import generate_exports
-        generate_exports(history_path=history_path, summary_path=summary_path)
+        export_dir = os.path.abspath(os.path.join(os.path.dirname(history_path), "..", "export"))
+        export_res = generate_exports(
+            history_path=history_path, summary_path=summary_path, export_dir=export_dir
+        )
+        print(f"Successfully generated exports: CSV={export_res['csv']}, XLSX={export_res['xlsx']}")
     except ImportError:
         pass
+    except Exception as e:
+        print(f"Warning: Failed to generate exports: {e}", file=sys.stderr)
 
     return {
         "status": "success",
