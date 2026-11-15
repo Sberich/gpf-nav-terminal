@@ -84,6 +84,7 @@ class MockElement {
   setAttribute(name, value) {
     this.attributes[name] = String(value);
     if (name === 'id') this.id = String(value);
+    if (name === 'value') this.value = String(value);
     if (name === 'class') {
       this.classList = new MockClassList();
       String(value).split(/\s+/).filter(Boolean).forEach(c => this.classList.add(c));
@@ -445,6 +446,74 @@ async function runTests() {
   assert.ok(resultsContainer.innerHTML.includes('แผน A'), 'Results should show Plan A outcome');
   assert.ok(resultsContainer.innerHTML.includes('แผน B'), 'Results should show Plan B outcome');
   console.log('✓ WhatIfModal DOM rendering and simulation calculation verified');
+
+  // Test 3.5: Blended Portfolio Calculation Engine & DIY Mix UI Integration
+  console.log('[Test 3.5] Verifying DIY Blended Portfolio calculation engine and UI integration...');
+  const { calculateBlendedReturn, compareBlendedPortfolios } = await import('../src/components/WhatIfModal.js');
+
+  const blendedA = calculateBlendedReturn({
+    historyData: testHistory,
+    allocations: [
+      { planKey: 'แผน A', weightPct: 50 },
+      { planKey: 'แผน B', weightPct: 50 }
+    ],
+    startDate: '2023-01-01',
+    endDate: '2023-12-31'
+  });
+
+  assert.ok(blendedA, 'blendedA calculation result must not be null');
+  assert.strictEqual(blendedA.totalWeight, 100);
+  assert.strictEqual(blendedA.totalReturnPct, 20.0, 'Weighted return should be 20.0%');
+  assert.strictEqual(blendedA.breakdown.length, 2);
+
+  const compMix = compareBlendedPortfolios({
+    historyData: testHistory,
+    portA: {
+      allocations: [
+        { planKey: 'แผน A', weightPct: 50 },
+        { planKey: 'แผน B', weightPct: 50 }
+      ],
+      startDate: '2023-01-01',
+      endDate: '2023-02-01'
+    },
+    portB: {
+      allocations: [
+        { planKey: 'แผน A', weightPct: 100 }
+      ],
+      startDate: '2023-01-01',
+      endDate: '2023-02-01'
+    }
+  });
+
+  assert.ok(compMix, 'compMix result must not be null');
+  assert.strictEqual(compMix.portA.totalReturnPct, 2.25);
+  assert.strictEqual(compMix.portB.totalReturnPct, 2.5);
+  assert.strictEqual(compMix.diffPct, 0.25);
+  assert.strictEqual(compMix.winner, 'B');
+
+  const tabSingleBtn = modalContainer.querySelector('#tab-btn-single');
+  const tabMixBtn = modalContainer.querySelector('#tab-btn-mix');
+  const singlePanel = modalContainer.querySelector('#whatif-single-panel');
+  const mixPanel = modalContainer.querySelector('#whatif-mix-panel');
+
+  assert.ok(tabSingleBtn, 'Tab single button must exist');
+  assert.ok(tabMixBtn, 'Tab mix button must exist');
+  assert.ok(singlePanel, 'Single panel must exist');
+  assert.ok(mixPanel, 'Mix panel must exist');
+
+  whatIfModalInstance.switchTab('mix');
+  assert.strictEqual(singlePanel.style.display, 'none');
+  assert.strictEqual(mixPanel.style.display, 'block');
+
+  const sumABadge = modalContainer.querySelector('#cmp-a-sum');
+  const sumBBadge = modalContainer.querySelector('#cmp-b-sum');
+  assert.ok(sumABadge, '#cmp-a-sum badge must exist');
+  assert.ok(sumBBadge, '#cmp-b-sum badge must exist');
+
+  whatIfModalInstance.addCmpRow('a', 'แผน A', 20);
+  assert.strictEqual(whatIfModalInstance.updateCmpSum('a') >= 20, true);
+
+  console.log('✓ DIY Blended Portfolio calculation engine and UI integration verified');
 
   // Test 4: PinModal Component Mounting & Pin Management
   console.log('[Test 4] Verifying PinModal component rendering and management...');
