@@ -31,6 +31,28 @@ const DOWNLOAD_ICON = `
 </svg>
 `;
 
+const WHATIF_ICON = `
+<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="4" y="2" width="16" height="20" rx="2"></rect>
+  <line x1="8" y1="6" x2="16" y2="6"></line>
+  <line x1="16" y1="14" x2="16" y2="18"></line>
+  <path d="M16 10h.01"></path>
+  <path d="M12 10h.01"></path>
+  <path d="M8 10h.01"></path>
+  <path d="M12 14h.01"></path>
+  <path d="M8 14h.01"></path>
+  <path d="M12 18h.01"></path>
+  <path d="M8 18h.01"></path>
+</svg>
+`;
+
+const PIN_ICON = `
+<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="12" y1="17" x2="12" y2="22"></line>
+  <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+</svg>
+`;
+
 export function renderHeader(container) {
   if (!container) return;
 
@@ -54,6 +76,16 @@ export function renderHeader(container) {
         </div>
 
         <div class="header-actions">
+          <button id="btn-open-whatif" class="btn-action" title="จำลองผลตอบแทนเปรียบเทียบ (What-If)">
+            ${WHATIF_ICON}
+            <span class="btn-text">จำลองผลตอบแทน</span>
+          </button>
+
+          <button id="btn-open-pins" class="btn-action" title="ปักหมุดระดับราคาเป้าหมาย">
+            ${PIN_ICON}
+            <span class="btn-text">ปักหมุดราคา</span>
+          </button>
+
           <button id="btn-export-modal" class="btn-action" title="ดาวน์โหลดข้อมูล Excel / CSV">
             ${DOWNLOAD_ICON}
             <span class="btn-text">ดาวน์โหลดข้อมูล</span>
@@ -68,6 +100,26 @@ export function renderHeader(container) {
   `;
 
   container.insertAdjacentHTML('afterbegin', headerHtml);
+
+  // Setup What-If Modal Button Listener
+  const whatIfBtn = document.getElementById('btn-open-whatif') || container.querySelector?.('#btn-open-whatif');
+  if (whatIfBtn) {
+    whatIfBtn.addEventListener('click', () => {
+      const whatIfEvent = new CustomEvent('open-whatif-modal', { bubbles: true });
+      document.dispatchEvent(whatIfEvent);
+      window.dispatchEvent(whatIfEvent);
+    });
+  }
+
+  // Setup Pin Modal Button Listener
+  const pinBtn = document.getElementById('btn-open-pins') || container.querySelector?.('#btn-open-pins');
+  if (pinBtn) {
+    pinBtn.addEventListener('click', () => {
+      const pinEvent = new CustomEvent('open-pin-modal', { bubbles: true });
+      document.dispatchEvent(pinEvent);
+      window.dispatchEvent(pinEvent);
+    });
+  }
 
   // Setup Export Modal Button Listener
   const exportBtn = document.getElementById('btn-export-modal');

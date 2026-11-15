@@ -5,6 +5,7 @@
  */
 
 import navService, { fetchChartData, fetchFullHistory, fetchSummary } from '../services/navService.js';
+import pinService from '../services/pinService.js';
 
 export const TIMEFRAMES = ['1M', '3M', '6M', 'YTD', '1Y', '3Y', '5Y', 'ALL'];
 
@@ -228,7 +229,8 @@ export async function loadApexCharts(injected = null) {
 export function buildApexOptions({
   series = [],
   colors = [],
-  themeMode = 'dark'
+  themeMode = 'dark',
+  annotations = null
 }) {
   const isDark = themeMode === 'dark';
   const textColor = isDark ? '#8b949e' : '#57606a';
@@ -255,6 +257,7 @@ export function buildApexOptions({
     },
     series,
     colors,
+    annotations: annotations || { yaxis: [] },
     stroke: {
       curve: 'smooth',
       width: 2.5
@@ -387,6 +390,7 @@ export class ChartView {
     this.chart = null;
     this.ApexCharts = options.ApexCharts || null;
     this._handleClick = this._handleClick.bind(this);
+    this._handlePinsChanged = this._handlePinsChanged.bind(this);
   }
 
   /**
@@ -464,6 +468,38 @@ export class ChartView {
   }
 
   /**
+   * Retrieve Y-axis annotations for active plans based on stored pins
+   */
+  getAnnotations() {
+    const yaxis = [];
+    const activeList = Array.from(this.activePlans);
+    for (const planName of activeList) {
+      const pins = pinService.getPinsForPlan(planName);
+      const color = getPlanColor(planName, this.summaryData);
+      for (const pin of pins) {
+        const noteStr = pin.note ? ` (${pin.note})` : '';
+        yaxis.push({
+          y: pin.value,
+          borderColor: color,
+          strokeDashArray: 4,
+          label: {
+            text: `📌 ${planName} ${pin.value.toFixed(4)}${noteStr}`,
+            borderColor: color,
+            style: {
+              color: '#ffffff',
+              background: color,
+              fontSize: '11px',
+              fontWeight: 600,
+              fontFamily: 'Sarabun, sans-serif'
+            }
+          }
+        });
+      }
+    }
+    return { yaxis };
+  }
+
+  /**
    * Mount ApexCharts instance
    */
   async mountChart() {
@@ -494,13 +530,28 @@ export class ChartView {
     const options = buildApexOptions({
       series: sliced.series,
       colors: sliced.colors,
-      themeMode: this.currentTheme
+      themeMode: this.currentTheme,
+      annotations: this.getAnnotations()
     });
 
     this.chart = new this.ApexCharts(renderArea, options);
     if (typeof this.chart.render === 'function') {
       await this.chart.render();
     }
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('pins-changed', this._handlePinsChanged);
+    }
+  }
+
+  _handlePinsChanged() {
+    this.updateAnnotations();
+  }
+
+  updateAnnotations() {
+    if (!this.chart || typeof this.chart.updateOptions !== 'function') return;
+    const annotations = this.getAnnotations();
+    this.chart.updateOptions({ annotations }, false, true);
   }
 
   /**
@@ -561,7 +612,10 @@ export class ChartView {
     });
 
     if (typeof this.chart.updateOptions === 'function') {
-      this.chart.updateOptions({ colors: sliced.colors }, false, true);
+      this.chart.updateOptions({
+        colors: sliced.colors,
+        annotations: this.getAnnotations()
+      }, false, true);
     }
     if (typeof this.chart.updateSeries === 'function') {
       this.chart.updateSeries(sliced.series, true);
@@ -631,6 +685,10 @@ export class ChartView {
       this.chart.destroy();
     }
     this.chart = null;
+
+    if (typeof document !== 'undefined' && this._handlePinsChanged) {
+      document.removeEventListener('pins-changed', this._handlePinsChanged);
+    }
   }
 }
 

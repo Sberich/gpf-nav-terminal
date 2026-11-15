@@ -5,10 +5,14 @@ import navService, { fetchSummary, fetchChartData, fetchFullHistory } from './se
 import { MetricCards, renderMetricCards } from './components/MetricCards.js';
 import { PlanSelector, renderPlanSelector } from './components/PlanSelector.js';
 import { ChartView, renderChartView } from './components/ChartView.js';
+import { WhatIfModal, renderWhatIfModal } from './components/WhatIfModal.js';
+import { PinModal, renderPinModal } from './components/PinModal.js';
 
 let metricCardsInstance = null;
 let planSelectorInstance = null;
 let chartViewInstance = null;
+let whatIfModalInstance = null;
+let pinModalInstance = null;
 
 /**
  * Initialize Application Theme from localStorage (defaults to dark)
@@ -92,6 +96,21 @@ async function initComponents() {
       });
     }
 
+    const modalsContainer = document.getElementById('modals-container');
+    if (modalsContainer) {
+      whatIfModalInstance = renderWhatIfModal(modalsContainer, {
+        historyData,
+        summaryData,
+        defaultPlanA: defaultPlan,
+        defaultPlanB: 'แผนหุ้นต่างประเทศ'
+      });
+
+      pinModalInstance = renderPinModal(modalsContainer, {
+        summaryData,
+        defaultPlan
+      });
+    }
+
     // Connect plan-change event listener to update MetricCards and ChartView
     document.addEventListener('plan-change', (event) => {
       const { primaryPlan, activePlans } = event.detail || {};
@@ -163,4 +182,6 @@ export {
   metricCardsInstance,
   planSelectorInstance,
   chartViewInstance,
+  whatIfModalInstance,
+  pinModalInstance,
 };
