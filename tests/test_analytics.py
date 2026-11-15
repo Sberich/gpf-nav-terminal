@@ -338,6 +338,57 @@ class TestAnalytics(unittest.TestCase):
                 chart_data = json.load(f)
             self.assertEqual(chart_data["dates"][-1], "2026-11-12")
 
+    def test_update_nav_idempotency_no_phantom_commits(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            history_path = os.path.join(tmpdir, "public", "data", "nav_history.json")
+            summary_path = os.path.join(tmpdir, "public", "data", "nav_summary.json")
+            chart_path = os.path.join(tmpdir, "public", "data", "nav_chart.json")
+            csv_path = os.path.join(tmpdir, "upstream.csv")
+
+            os.makedirs(os.path.dirname(history_path), exist_ok=True)
+            with open(history_path, "w", encoding="utf-8") as f:
+                json.dump(self.sample_records, f)
+
+            with open(csv_path, "w", encoding="utf-8") as f:
+                f.write("Date,แผนเชิงรุก 35\n12/11/2026,36.0000\n")
+
+            # 1. First run: 1 record added
+            res1 = update_nav(
+                csv_file=csv_path,
+                history_path=history_path,
+                summary_path=summary_path,
+                chart_path=chart_path,
+            )
+            self.assertEqual(res1["records_added"], 1)
+            with open(summary_path, "r", encoding="utf-8") as f:
+                summary_1 = json.load(f)
+            first_updated_at = summary_1["updatedAt"]
+
+            # 2. Second run: same CSV, 0 records added, not forced
+            res2 = update_nav(
+                csv_file=csv_path,
+                history_path=history_path,
+                summary_path=summary_path,
+                chart_path=chart_path,
+                force=False,
+            )
+            self.assertEqual(res2["records_added"], 0)
+
+            # Verify updatedAt has NOT changed and files were not rewritten
+            with open(summary_path, "r", encoding="utf-8") as f:
+                summary_2 = json.load(f)
+            self.assertEqual(summary_2["updatedAt"], first_updated_at)
+
+            # 3. Third run: force=True should regenerate
+            res3 = update_nav(
+                csv_file=csv_path,
+                history_path=history_path,
+                summary_path=summary_path,
+                chart_path=chart_path,
+                force=True,
+            )
+            self.assertEqual(res3["records_added"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

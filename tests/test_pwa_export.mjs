@@ -369,6 +369,7 @@ async function runTests() {
   assert.ok(swContent.includes('activate'), 'sw.js must handle activate event');
   assert.ok(swContent.includes('fetch'), 'sw.js must handle fetch event');
   assert.ok(swContent.includes('/data/') || swContent.includes('.json'), 'sw.js should handle json data caching');
+  assert.ok(swContent.includes('ignoreSearch: true'), 'sw.js should match dynamic cache with ignoreSearch: true');
 
   console.log('✓ PWA assets and Service Worker verified');
 

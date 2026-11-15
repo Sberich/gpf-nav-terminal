@@ -16,6 +16,7 @@ assert.strictEqual(pkg.type, 'module', 'Package type must be module');
 assert.ok(pkg.scripts.dev, 'Script dev must exist');
 assert.ok(pkg.scripts.build, 'Script build must exist');
 assert.ok(pkg.scripts.preview, 'Script preview must exist');
+assert.ok(pkg.scripts.test, 'Script test must exist');
 assert.ok(pkg.dependencies.apexcharts, 'Dependency apexcharts must exist');
 assert.ok(pkg.dependencies.flatpickr, 'Dependency flatpickr must exist');
 assert.ok(pkg.devDependencies.vite, 'DevDependency vite must exist');

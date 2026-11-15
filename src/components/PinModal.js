@@ -8,6 +8,16 @@ import pinService from '../services/pinService.js';
 import { fetchSummary } from '../services/navService.js';
 import { DEFAULT_PLAN_COLORS } from './ChartView.js';
 
+export function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export class PinModal {
   constructor(container, options = {}) {
     this.container = typeof container === 'string'
@@ -273,7 +283,7 @@ export class PinModal {
             <div class="pin-item-main">
               <div class="pin-value-row">
                 <span class="pin-badge">📌 ${pin.value.toFixed(4)}</span>
-                ${pin.note ? `<span class="pin-note">${pin.note}</span>` : ''}
+                ${pin.note ? `<span class="pin-note">${escapeHtml(pin.note)}</span>` : ''}
               </div>
               ${distanceStr ? `<div class="pin-distance ${distClass}">${distanceStr}</div>` : ''}
             </div>

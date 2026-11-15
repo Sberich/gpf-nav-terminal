@@ -448,7 +448,13 @@ async function runTests() {
 
   // Test 4: PinModal Component Mounting & Pin Management
   console.log('[Test 4] Verifying PinModal component rendering and management...');
-  const { PinModal, renderPinModal } = await import('../src/components/PinModal.js');
+  const { PinModal, renderPinModal, escapeHtml } = await import('../src/components/PinModal.js');
+  
+  assert.strictEqual(
+    escapeHtml('<script>alert("xss") & \'foo\'</script>'),
+    '&lt;script&gt;alert(&quot;xss&quot;) &amp; &#39;foo&#39;&lt;/script&gt;',
+    'escapeHtml should properly escape HTML entities'
+  );
   
   const mockSummary = {
     plans: {
@@ -488,6 +494,16 @@ async function runTests() {
   // Check pin distance calculation
   const diffPct = pinModalInstance.calculateDistance(37.0, 36.5238);
   assert.ok(diffPct.includes('+'), 'Distance for 37.0 vs 36.5238 should be positive %');
+
+  // Check pin note HTML sanitization in renderPinList
+  pinPlanSelect.value = 'แผนเชิงรุก 35';
+  pinNavInput.value = '38.0000';
+  pinNoteInput.value = '<img src=x onerror=alert(1)>';
+  pinModalInstance.handleAddPin();
+  const listEl = modalContainer.querySelector('#pinned-items-list');
+  assert.ok(listEl.innerHTML.includes('&lt;img src=x onerror=alert(1)&gt;'), 'Pin note must be escaped in DOM');
+  assert.ok(!listEl.innerHTML.includes('<img src=x onerror=alert(1)>'), 'Raw unescaped HTML tag must not exist in DOM');
+
   console.log('✓ PinModal inputs, list and distance calculations verified');
 
   // Test 5: Integration with ChartView Y-Axis Annotations

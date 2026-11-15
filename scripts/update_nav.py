@@ -201,11 +201,13 @@ def calculate_returns(
     return metrics
 
 
-def generate_nav_summary(records: List[Dict]) -> Dict:
+def generate_nav_summary(
+    records: List[Dict], updated_at: Optional[str] = None
+) -> Dict:
     """Generate financial analytics summary dictionary conforming to nav_summary.json schema."""
     if not records:
         return {
-            "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "updatedAt": updated_at or datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "latestDate": "",
             "totalTradingDays": 0,
             "plans": {},
@@ -263,7 +265,7 @@ def generate_nav_summary(records: List[Dict]) -> Dict:
         }
 
     return {
-        "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "updatedAt": updated_at or datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "latestDate": latest_date_str,
         "totalTradingDays": len(records),
         "plans": plans_summary,
@@ -415,6 +417,24 @@ def update_nav(
     else:
         latest_date = updated_records[-1]["date"] if updated_records else "N/A"
         print(f"NAV history is already up to date. Latest date: {latest_date}.")
+
+    # Idempotency check: If no new data rows detected and not forced, skip overwriting files
+    if count_added == 0 and not force and os.path.exists(summary_path):
+        print("ℹ️ No new data rows detected. Files unchanged.")
+        chart_count = 0
+        if os.path.exists(chart_path):
+            try:
+                with open(chart_path, "r", encoding="utf-8") as f:
+                    chart_count = json.load(f).get("count", 0)
+            except Exception:
+                pass
+        return {
+            "status": "success",
+            "records_added": 0,
+            "total_records": len(updated_records),
+            "latest_date": updated_records[-1]["date"] if updated_records else None,
+            "chart_points": chart_count,
+        }
 
     # 4. Generate summary and chart JSON
     summary_data = generate_nav_summary(updated_records)
