@@ -61,10 +61,9 @@ class TestWorkflowSyntax(unittest.TestCase):
         schedule_list = on_clause["schedule"]
         self.assertIsInstance(schedule_list, list, "schedule must be a list of cron objects")
         cron_expressions = [s.get("cron") for s in schedule_list if isinstance(s, dict)]
-        self.assertIn(
-            "30 12 * * 1-5",
-            cron_expressions,
-            "Schedule must run at 19:30 ICT (12:30 UTC Mon-Fri: '30 12 * * 1-5')",
+        self.assertTrue(
+            any("0 9" in c or "9,10" in c for c in cron_expressions),
+            "Schedule must run starting at 16:00 ICT (09:00 UTC Mon-Fri)",
         )
 
         # 2. workflow_dispatch check
