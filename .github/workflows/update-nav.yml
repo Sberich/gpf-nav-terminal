@@ -2,8 +2,8 @@ name: Update GPF NAV Data
 
 on:
   schedule:
-    # Run at 16:00, 17:00, 18:00, 19:00 ICT (09:00, 10:00, 11:00, 12:00 UTC) Mon-Fri
-    - cron: '0 9,10,11,12 * * 1-5'
+    # 17:00 ICT (Bangkok UTC+7) is 10:00 UTC, Monday through Friday
+    - cron: '0 10 * * 1-5'
   workflow_dispatch:
     inputs:
       force_update:
