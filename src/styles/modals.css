@@ -495,10 +495,208 @@
   color: var(--red);
 }
 
+/* ════════════════════════════════════════
+   EXPORT MODAL STYLES
+════════════════════════════════════════ */
+
+.export-options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.export-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.export-card:hover {
+  border-color: var(--muted);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+}
+
+.export-card.is-recommended {
+  border-color: rgba(63, 185, 80, 0.6);
+  background: linear-gradient(180deg, rgba(63, 185, 80, 0.04) 0%, var(--bg) 100%);
+}
+
+.export-card.is-recommended:hover {
+  border-color: var(--green);
+  box-shadow: 0 6px 20px rgba(63, 185, 80, 0.15);
+}
+
+.export-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.export-format-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.excel-badge {
+  background: rgba(63, 185, 80, 0.15);
+  color: var(--green);
+  border: 1px solid rgba(63, 185, 80, 0.35);
+}
+
+.csv-badge {
+  background: rgba(56, 139, 253, 0.15);
+  color: var(--primary);
+  border: 1px solid rgba(56, 139, 253, 0.35);
+}
+
+.export-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.export-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.export-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.recommend-pill {
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(63, 185, 80, 0.15);
+  color: var(--green);
+  border: 1px solid var(--green);
+  padding: 2px 6px;
+  border-radius: 10px;
+}
+
+.export-desc {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.export-features {
+  flex: 1;
+}
+
+.export-features-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.export-features-list li {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.feature-icon {
+  font-size: 13px;
+  flex-shrink: 0;
+  line-height: 1.3;
+}
+
+.export-action {
+  margin-top: auto;
+}
+
+.btn-download-excel,
+.btn-download-csv {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 6px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.btn-download-excel {
+  background: #1f883d;
+  color: #ffffff;
+  border: 1px solid #2ea043;
+}
+
+.btn-download-excel:hover {
+  background: #2ea043;
+  color: #ffffff;
+}
+
+.btn-download-csv {
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn-download-csv:hover {
+  background: var(--bg3);
+  border-color: var(--muted);
+  color: var(--text);
+}
+
+.export-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.export-note-icon {
+  font-size: 16px;
+}
+
+.export-note p {
+  margin: 0;
+}
+
 /* Mobile Responsive Adjustments */
 @media (max-width: 640px) {
   .whatif-form-grid,
-  .whatif-cards-grid {
+  .whatif-cards-grid,
+  .export-options-grid {
     grid-template-columns: 1fr;
   }
 

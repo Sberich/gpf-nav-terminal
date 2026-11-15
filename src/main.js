@@ -7,12 +7,14 @@ import { PlanSelector, renderPlanSelector } from './components/PlanSelector.js';
 import { ChartView, renderChartView } from './components/ChartView.js';
 import { WhatIfModal, renderWhatIfModal } from './components/WhatIfModal.js';
 import { PinModal, renderPinModal } from './components/PinModal.js';
+import { ExportModal, renderExportModal } from './components/ExportModal.js';
 
 let metricCardsInstance = null;
 let planSelectorInstance = null;
 let chartViewInstance = null;
 let whatIfModalInstance = null;
 let pinModalInstance = null;
+let exportModalInstance = null;
 
 /**
  * Initialize Application Theme from localStorage (defaults to dark)
@@ -55,7 +57,25 @@ function initLayout() {
 }
 
 /**
- * Fetch NAV data and mount interactive MetricCards, PlanSelector, and ChartView components
+ * Register PWA Service Worker for offline resilience
+ */
+function registerServiceWorker() {
+  if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then((registration) => {
+          console.log('[GPF PWA] Service Worker registered with scope:', registration.scope);
+        })
+        .catch((error) => {
+          console.warn('[GPF PWA] Service Worker registration failed:', error);
+        });
+    });
+  }
+}
+
+/**
+ * Fetch NAV data and mount interactive MetricCards, PlanSelector, ChartView, and Modals
  */
 async function initComponents() {
   const metricCardsContainer = document.getElementById('metric-cards-container');
@@ -109,6 +129,8 @@ async function initComponents() {
         summaryData,
         defaultPlan
       });
+
+      exportModalInstance = renderExportModal(modalsContainer);
     }
 
     // Connect plan-change event listener to update MetricCards and ChartView
@@ -168,6 +190,7 @@ async function bootstrap() {
   initialized = true;
   initTheme();
   initLayout();
+  registerServiceWorker();
   await initComponents();
 }
 
@@ -184,4 +207,6 @@ export {
   chartViewInstance,
   whatIfModalInstance,
   pinModalInstance,
+  exportModalInstance,
+  registerServiceWorker,
 };
