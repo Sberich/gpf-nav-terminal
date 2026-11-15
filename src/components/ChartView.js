@@ -544,7 +544,7 @@ export class ChartView {
         <div class="chart-header">
           <div class="chart-title-area">
             <h3 class="chart-title">เปรียบเทียบมูลค่าหน่วยลงทุน (NAV)</h3>
-            <span class="chart-subtitle">แสดงข้อมูลย้อนหลังตามช่วงเวลาและเปรียบเทียบผลตอบแทน · ดับเบิลคลิกบนกราฟเพื่อปักหมุด</span>
+            <span class="chart-subtitle">แสดงข้อมูลย้อนหลังตามช่วงเวลาและเปรียบเทียบผลตอบแทน</span>
           </div>
           <div class="chart-toolbar">
             <!-- Mode Toggle: NAV จริง vs % เปลี่ยนแปลง -->
@@ -664,27 +664,36 @@ export class ChartView {
     const yaxis = [];
     // Only show absolute price pins when in 'nav' mode
     if (this.currentMode === 'nav') {
+      const isMobile = (typeof window !== 'undefined' && (
+        window.innerWidth <= 768 ||
+        document.documentElement?.classList?.contains('mobile-view') ||
+        document.body?.classList?.contains('mobile-view')
+      ));
       const activeList = Array.from(this.activePlans);
       for (const planName of activeList) {
         const pins = pinService.getPinsForPlan(planName);
         const color = getPlanColor(planName, this.summaryData);
         for (const pin of pins) {
           const noteStr = pin.note ? ` (${pin.note})` : '';
+          const labelText = isMobile
+            ? `${pin.value.toFixed(4)}`
+            : `📌 ${planName} ${pin.value.toFixed(4)}${noteStr}`;
+
           yaxis.push({
             y: pin.value,
             borderColor: color,
             strokeDashArray: 4,
             label: {
-              text: `📌 ${planName} ${pin.value.toFixed(4)}${noteStr}`,
+              text: labelText,
               borderColor: color,
               position: 'left',
               textAnchor: 'start',
-              offsetX: 8,
+              offsetX: isMobile ? 4 : 8,
               offsetY: 0,
               style: {
                 color: '#ffffff',
                 background: color,
-                fontSize: '11px',
+                fontSize: isMobile ? '9.5px' : '11px',
                 fontWeight: 600,
                 fontFamily: 'Sarabun, sans-serif'
               }
@@ -752,6 +761,13 @@ export class ChartView {
 
     if (typeof document !== 'undefined') {
       document.addEventListener('pins-changed', this._handlePinsChanged);
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', () => {
+        if (this.chart && typeof this.chart.updateOptions === 'function') {
+          this.chart.updateOptions({ annotations: this.getAnnotations() }, false, false);
+        }
+      });
     }
   }
 

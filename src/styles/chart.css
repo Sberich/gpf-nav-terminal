@@ -299,6 +299,10 @@
 
 /* Mobile responsive height (< 768px) */
 @media (max-width: 768px) {
+  .chart-subtitle {
+    display: none !important;
+  }
+
   .chart-wrapper {
     padding: 10px;
   }
@@ -330,4 +334,8 @@
     min-height: 360px;
     height: 360px;
   }
+}
+
+.mobile-view .chart-subtitle {
+  display: none !important;
 }
