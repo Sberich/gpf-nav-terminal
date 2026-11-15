@@ -1,12 +1,14 @@
 import './styles/variables.css';
 import './styles/main.css';
 import { renderHeader } from './components/Header.js';
-import navService, { fetchSummary } from './services/navService.js';
+import navService, { fetchSummary, fetchChartData, fetchFullHistory } from './services/navService.js';
 import { MetricCards, renderMetricCards } from './components/MetricCards.js';
 import { PlanSelector, renderPlanSelector } from './components/PlanSelector.js';
+import { ChartView, renderChartView } from './components/ChartView.js';
 
 let metricCardsInstance = null;
 let planSelectorInstance = null;
+let chartViewInstance = null;
 
 /**
  * Initialize Application Theme from localStorage (defaults to dark)
@@ -49,14 +51,20 @@ function initLayout() {
 }
 
 /**
- * Fetch NAV summary and mount interactive MetricCards and PlanSelector components
+ * Fetch NAV data and mount interactive MetricCards, PlanSelector, and ChartView components
  */
 async function initComponents() {
   const metricCardsContainer = document.getElementById('metric-cards-container');
   const planSelectorContainer = document.getElementById('plan-selector-container');
+  const chartContainer = document.getElementById('chart-container');
 
   try {
-    const summaryData = await fetchSummary();
+    const [summaryData, chartData, historyData] = await Promise.all([
+      fetchSummary(),
+      fetchChartData(),
+      fetchFullHistory()
+    ]);
+
     const defaultPlan = 'แผนเชิงรุก 35';
 
     if (metricCardsContainer) {
@@ -74,15 +82,57 @@ async function initComponents() {
       });
     }
 
-    // Connect plan-change event listener to update MetricCards
+    if (chartContainer) {
+      chartViewInstance = renderChartView(chartContainer, {
+        chartData,
+        historyData,
+        summaryData,
+        activePlans: [defaultPlan],
+        defaultTimeframe: '1Y'
+      });
+    }
+
+    // Connect plan-change event listener to update MetricCards and ChartView
     document.addEventListener('plan-change', (event) => {
-      const { primaryPlan } = event.detail || {};
+      const { primaryPlan, activePlans } = event.detail || {};
       if (primaryPlan && metricCardsInstance) {
         metricCardsInstance.setPlan(primaryPlan);
       }
+      if (activePlans && chartViewInstance) {
+        chartViewInstance.updateActivePlans(activePlans);
+      }
     });
+
+    // Theme reactivity for ChartView
+    const themeBtn = document.getElementById('theme-toggle');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', () => {
+        // Theme toggle updates document attribute; get target theme
+        const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+        if (chartViewInstance) {
+          chartViewInstance.setTheme(currentTheme);
+        }
+      });
+    }
+
+    if (typeof MutationObserver !== 'undefined') {
+      const observer = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          if (m.type === 'attributes' && m.attributeName === 'data-theme') {
+            const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+            if (chartViewInstance) {
+              chartViewInstance.setTheme(currentTheme);
+            }
+          }
+        }
+      });
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme']
+      });
+    }
   } catch (err) {
-    console.error('[GPF Dashboard] Failed to load summary data:', err);
+    console.error('[GPF Dashboard] Failed to load data:', err);
     if (metricCardsContainer) {
       metricCardsContainer.innerHTML = `
         <div class="metric-cards-empty">
@@ -112,4 +162,5 @@ export {
   bootstrap,
   metricCardsInstance,
   planSelectorInstance,
+  chartViewInstance,
 };

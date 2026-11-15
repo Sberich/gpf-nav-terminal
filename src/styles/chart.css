@@ -1,0 +1,209 @@
+/**
+ * Interactive Multi-Series ApexCharts Styles
+ * Provides responsive layout, range filter toolbar styling,
+ * card elevation, and custom dark/light tooltip theme.
+ */
+
+.chart-wrapper {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  transition: var(--transition);
+  margin-bottom: 24px;
+}
+
+.chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.chart-title-area {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chart-title {
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+  line-height: 1.4;
+}
+
+.chart-subtitle {
+  font-size: 0.825rem;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.chart-toolbar {
+  display: flex;
+  align-items: center;
+}
+
+.timeframe-group {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 3px;
+  gap: 2px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.timeframe-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 16px;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.timeframe-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="light"] .timeframe-btn:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.timeframe-btn.is-active {
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* Responsive ApexCharts Render Area */
+.chart-render-area {
+  width: 100%;
+  position: relative;
+  /* Default desktop height */
+  min-height: 480px;
+  height: 480px;
+}
+
+/* Mobile responsive height (< 768px) */
+@media (max-width: 767px) {
+  .chart-wrapper {
+    padding: 14px;
+  }
+
+  .chart-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .timeframe-group {
+    width: 100%;
+    justify-content: space-between;
+    padding: 2px;
+    gap: 1px;
+  }
+
+  .timeframe-btn {
+    padding: 4px 8px;
+    font-size: 0.75rem;
+    flex: 1;
+    text-align: center;
+  }
+
+  .chart-render-area {
+    min-height: 360px;
+    height: 360px;
+  }
+}
+
+/* Custom Rich ApexCharts Tooltip */
+.chart-custom-tooltip {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  padding: 10px 14px;
+  box-shadow: var(--shadow-md);
+  font-family: var(--font);
+  font-size: 0.825rem;
+  color: var(--text);
+  min-width: 180px;
+  pointer-events: none;
+}
+
+.chart-tooltip-header {
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  font-size: 0.8rem;
+}
+
+.chart-tooltip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chart-tooltip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+
+.chart-tooltip-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.chart-tooltip-val {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  text-align: right;
+}
+
+/* Dark / Light ApexCharts Global Overrides */
+.apexcharts-tooltip {
+  background: var(--bg2) !important;
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+.apexcharts-xaxistooltip,
+.apexcharts-yaxistooltip {
+  background: var(--bg3) !important;
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+}
