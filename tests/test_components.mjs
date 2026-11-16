@@ -195,7 +195,7 @@ async function runTests() {
 
   assert.ok(mockContainer.innerHTML.length > 0, 'MetricCards must render HTML into container');
   assert.ok(mockContainer.innerHTML.includes('NAV ล่าสุด') || mockContainer.innerHTML.includes('nav-value'), 'Latest NAV card must be rendered');
-  assert.ok(mockContainer.innerHTML.includes('36.5238') || mockContainer.innerHTML.includes('36.52'), 'NAV value must be formatted');
+  assert.ok(mockContainer.innerHTML.includes(plan35.latestNav.toFixed(4)) || mockContainer.innerHTML.includes(plan35.latestNav.toFixed(2)), 'NAV value must be formatted');
   assert.ok(mockContainer.innerHTML.includes('YTD') || mockContainer.innerHTML.includes('ผลตอบแทนปีนี้'), 'YTD card must be rendered');
   assert.ok(mockContainer.innerHTML.includes('CAGR') || mockContainer.innerHTML.includes('เฉลี่ยต่อปี'), 'CAGR card must be rendered');
   assert.ok(mockContainer.innerHTML.includes('ATH') || mockContainer.innerHTML.includes('สูงสุด'), 'ATH/ATL card must be rendered');

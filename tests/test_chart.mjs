@@ -434,6 +434,60 @@ async function runTests() {
   assert.ok(mainJs.includes('updateActivePlans'), 'main.js must call updateActivePlans on plan-change');
   console.log('✓ CSS and main.js integration verified');
 
+  console.log('[Test 9] Verifying Hybrid MACD Tactical Signal engine and Sub-Chart options...');
+  const {
+    calcEMA,
+    calcRSI,
+    analyzePlanTechnical,
+    buildMacdSubChartOptions
+  } = await import('../src/components/ChartView.js');
+
+  assert.ok(typeof calcEMA === 'function', 'calcEMA must be exported');
+  assert.ok(typeof calcRSI === 'function', 'calcRSI must be exported');
+  assert.ok(typeof analyzePlanTechnical === 'function', 'analyzePlanTechnical must be exported');
+  assert.ok(typeof buildMacdSubChartOptions === 'function', 'buildMacdSubChartOptions must be exported');
+
+  // Verify EMA
+  const emaTest = calcEMA([10, 12, 14, 16], 3);
+  assert.strictEqual(emaTest.length, 4, 'EMA result length must match input');
+  assert.strictEqual(emaTest[0], 10, 'First EMA value is initial price');
+
+  // Verify RSI
+  const dummyPrices = [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35];
+  const rsiTest = calcRSI(dummyPrices, 14);
+  assert.ok(rsiTest >= 0 && rsiTest <= 100, 'RSI must be between 0 and 100');
+
+  // Verify Low-Volatility Guard on Money Market Fund
+  const mmAnalysis = analyzePlanTechnical(chartData, 'แผนเงินฝากและตราสารหนี้ระยะสั้น');
+  assert.ok(mmAnalysis, 'Money Market analysis must succeed');
+  assert.strictEqual(mmAnalysis.isLowVol, true, 'Money Market must be flagged as low-volatility');
+
+  // Verify High-Volatility Tactical Plan (Foreign Equity)
+  const eqAnalysis = analyzePlanTechnical(chartData, 'แผนหุ้นต่างประเทศ');
+  assert.ok(eqAnalysis, 'Foreign Equity analysis must succeed');
+  assert.strictEqual(eqAnalysis.isLowVol, false, 'Foreign Equity must not be low-volatility');
+  assert.ok(eqAnalysis.crosses.length > 0, 'Foreign Equity must have Golden/Dead crosses detected');
+  assert.ok(eqAnalysis.latestCross != null, 'Must have a latest cross object');
+  assert.ok(['golden', 'dead'].includes(eqAnalysis.latestCross.type), 'Latest cross must be golden or dead');
+
+  // Verify Sub-Chart Options
+  const subOptions = buildMacdSubChartOptions({
+    dates: ['2026-11-10', '2026-11-11', '2026-11-12'],
+    macdLine: [0.1, 0.05, -0.02],
+    signalLine: [0.08, 0.06, 0.02],
+    hist: [0.02, -0.01, -0.04],
+    themeMode: 'dark',
+    planName: 'แผนหุ้นต่างประเทศ'
+  });
+  assert.strictEqual(subOptions.chart.type, 'line');
+  assert.strictEqual(subOptions.series.length, 3);
+  assert.strictEqual(subOptions.series[0].name, 'Histogram');
+  assert.strictEqual(subOptions.series[0].type, 'column');
+  assert.strictEqual(subOptions.series[1].name, 'MACD (12,26)');
+  assert.strictEqual(subOptions.series[2].name, 'Signal (9)');
+  assert.ok(subOptions.plotOptions.bar.colors.ranges.length >= 2, 'Must have green and red ranges for histogram');
+  console.log('✓ Hybrid MACD Tactical Signal engine and Sub-Chart options verified');
+
   console.log('ALL CHART TESTS PASSED SUCCESSFULLY!');
 }
 
