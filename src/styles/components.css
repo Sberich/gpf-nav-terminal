@@ -11,8 +11,8 @@
 .terminal-hud-container,
 .terminal-ticker-bar {
   display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 5px;
   width: 100%;
 }
 
@@ -20,7 +20,7 @@
   .metric-cards-grid,
   .terminal-hud-container,
   .terminal-ticker-bar {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -37,11 +37,11 @@
   background-color: var(--terminal-card);
   border: 1px solid var(--terminal-border);
   border-radius: var(--radius-sm);
-  padding: 7px 9px;
+  padding: 5px 8px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 58px;
+  min-height: 52px;
   transition: border-color 0.15s ease, background-color 0.15s ease;
   overflow: hidden;
   position: relative;
@@ -592,6 +592,43 @@
   padding: 8px 10px;
   border-top: 1px solid var(--terminal-border);
   background: var(--terminal-card);
+  flex-shrink: 0;
+}
+
+.watchlist-action-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.btn-sidebar-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font);
+  color: var(--text);
+  background: var(--terminal-card-hover);
+  border: 1px solid var(--terminal-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.btn-sidebar-tool:hover {
+  border-color: #388bfd;
+  color: #58a6ff;
+  background: rgba(56, 139, 253, 0.12);
+  box-shadow: 0 0 8px rgba(56, 139, 253, 0.3);
+}
+
+.btn-sidebar-tool svg {
   flex-shrink: 0;
 }
 

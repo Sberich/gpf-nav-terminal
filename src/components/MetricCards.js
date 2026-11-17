@@ -262,14 +262,7 @@ export class MetricCards {
 
     this.container.innerHTML = `
       <div class="metric-cards-grid terminal-ticker-bar animate-fade-in">
-        <!-- 1. ข้อมูลล่าสุด -->
-        <div class="metric-card ticker-card card-date">
-          <div class="stat-label">ข้อมูลล่าสุด</div>
-          <div class="stat-val date-val">${thaiDate}</div>
-          <div class="stat-sub">วันทำการล่าสุด</div>
-        </div>
-
-        <!-- 2. แผนอ้างอิง + NAV ล่าสุด -->
+        <!-- 1. แผนอ้างอิง + NAV ล่าสุด -->
         <div class="metric-card ticker-card card-latest-nav">
           <div class="stat-label">
             <span class="plan-color-dot" style="background-color: ${plan.color}"></span>

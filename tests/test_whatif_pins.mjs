@@ -610,23 +610,23 @@ async function runTests() {
   assert.ok(updatedAnnotations.yaxis.some(a => a.y === 38.0), 'New pin 38.0 should be reflected in chart annotations');
   console.log('✓ ChartView annotations integration and pins-changed listener verified');
 
-  // Test 6: Header action buttons and modals.css inclusion
-  console.log('[Test 6] Verifying Header action buttons and main.css inclusion...');
-  const headerContainer = new MockElement('div');
-  const { renderHeader } = await import('../src/components/Header.js');
-  renderHeader(headerContainer);
+  // Test 6: Action buttons in PlanSelector and modals.css inclusion
+  console.log('[Test 6] Verifying action buttons in PlanSelector and main.css inclusion...');
+  const selectorContainer = new MockElement('div');
+  const { renderPlanSelector } = await import('../src/components/PlanSelector.js');
+  renderPlanSelector(selectorContainer);
 
-  const whatIfBtn = headerContainer.querySelector('#btn-open-whatif');
-  const pinsBtn = headerContainer.querySelector('#btn-open-pins');
-  assert.ok(whatIfBtn, 'Header must contain #btn-open-whatif');
-  assert.ok(pinsBtn, 'Header must contain #btn-open-pins');
+  const whatIfBtn = selectorContainer.querySelector('#btn-open-whatif');
+  const pinsBtn = selectorContainer.querySelector('#btn-open-pins');
+  assert.ok(whatIfBtn, 'PlanSelector must contain #btn-open-whatif');
+  assert.ok(pinsBtn, 'PlanSelector must contain #btn-open-pins');
 
   // Verify modals.css exists and is imported in main.css
   const mainCssPath = path.resolve('src/styles/main.css');
   const mainCssContent = fs.readFileSync(mainCssPath, 'utf8');
   assert.ok(mainCssContent.includes('modals.css'), 'main.css must import modals.css');
 
-  console.log('✓ Header action buttons and modals.css inclusion verified');
+  console.log('✓ PlanSelector action buttons and modals.css inclusion verified');
 
   console.log('\nALL TASK 9 TESTS PASSED SUCCESSFULLY!');
 }
