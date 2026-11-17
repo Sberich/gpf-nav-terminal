@@ -2108,15 +2108,16 @@
     const targetTab = document.querySelector(`.tab[data-tab="${tabId}"]`);
     if (targetTab) targetTab.classList.add('active');
     
-    if (tabId === 'mc' && currentMcResult) {
-      const adjustInflation = document.getElementById('adjustInflation').checked;
+    if ((tabId === 'montecarlo' || tabId === 'mc') && currentMcResult) {
+      const adjustInflation = document.getElementById('adjustInflation')?.checked ?? false;
       renderMonteCarlo(currentMcResult, currentAge, adjustInflation, 0.03);
     }
   }
   
   window.addEventListener('resize', () => {
-    if (document.getElementById('tab-mc').classList.contains('active') && currentMcResult) {
-      const adjustInflation = document.getElementById('adjustInflation').checked;
+    const mcTab = document.getElementById('tab-montecarlo');
+    if (mcTab && mcTab.classList.contains('active') && currentMcResult) {
+      const adjustInflation = document.getElementById('adjustInflation')?.checked ?? false;
       renderMonteCarlo(currentMcResult, currentAge, adjustInflation, 0.03);
     }
   });
@@ -2511,14 +2512,7 @@
   window.onload = function() { loadGPFData(); };
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', async () => {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      for (const reg of regs) {
-        if (reg.active && !reg.active.scriptURL.includes('sw-robo.js')) {
-          await reg.unregister();
-          console.log('Unregistered old SW:', reg.active.scriptURL);
-        }
-      }
+    window.addEventListener('load', () => {
       navigator.serviceWorker.register('sw-robo.js')
         .then(reg => console.log('SW (Robo) registered', reg))
         .catch(err => console.error('SW register failed', err));

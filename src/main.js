@@ -273,8 +273,8 @@ async function initComponents() {
         chartViewInstance.updateActivePlans(activePlans);
       }
 
-      // On mobile / iOS, if user tapped a plan in sidebar, automatically switch back to the chart tab
-      if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
+      // On mobile / iOS, ONLY switch back to chart tab if user explicitly tapped to change the primary plan
+      if (event.detail?.isPrimaryChange && typeof window !== 'undefined' && window.innerWidth <= 1024) {
         const stageBtn = document.querySelector('.ios-tab-btn[data-tab="stage"]');
         if (stageBtn && !stageBtn.classList.contains('is-active')) {
           stageBtn.click();
