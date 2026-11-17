@@ -78,26 +78,24 @@ export class TerminalStatusModal {
             </p>
           </div>
 
-          <div class="status-companions-section">
-            <div class="status-companions-title">🔗 เครื่องมือคู่หูในระบบ GPF Ecosystem:</div>
-            <div class="status-companions-grid">
-              <a href="/gpfnav69.html" class="companion-app-link" target="_blank" rel="noopener">
-                <div class="companion-icon">📊</div>
-                <div class="companion-info">
-                  <div class="companion-name">จำลองพอร์ต กบข. (gpfnav69)</div>
-                  <div class="companion-desc">คำนวณกำไรสะสม Dual-Perspective PnL</div>
+          <div class="status-custom-slots-section">
+            <div class="status-custom-slots-title">📦 พื้นที่ว่างสำหรับข้อมูล / วิดเจ็ตเพิ่มเติม (Custom Slot):</div>
+            <div class="status-custom-slots-grid">
+              <div class="custom-slot-box">
+                <div class="custom-slot-icon">➕</div>
+                <div class="custom-slot-info">
+                  <div class="custom-slot-title">กล่องข้อมูลสำรอง ช่องที่ 1</div>
+                  <div class="custom-slot-desc">เว้นว่างไว้สำหรับเพิ่มข้อมูลหรือฟังก์ชันในอนาคต</div>
                 </div>
-                <span class="companion-arrow">→</span>
-              </a>
+              </div>
 
-              <a href="/gpfrobo.html" class="companion-app-link" target="_blank" rel="noopener">
-                <div class="companion-icon">🤖</div>
-                <div class="companion-info">
-                  <div class="companion-name">จัดพอร์ตอัจฉริยะ (gpfrobo)</div>
-                  <div class="companion-desc">Monte Carlo & Mean-Variance Optimization</div>
+              <div class="custom-slot-box">
+                <div class="custom-slot-icon">➕</div>
+                <div class="custom-slot-info">
+                  <div class="custom-slot-title">กล่องข้อมูลสำรอง ช่องที่ 2</div>
+                  <div class="custom-slot-desc">เว้นว่างไว้สำหรับเพิ่มข้อมูลหรือฟังก์ชันในอนาคต</div>
                 </div>
-                <span class="companion-arrow">→</span>
-              </a>
+              </div>
             </div>
           </div>
 

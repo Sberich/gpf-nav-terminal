@@ -1235,11 +1235,11 @@
   margin: 0;
 }
 
-.status-companions-section {
+.status-custom-slots-section {
   margin-bottom: 16px;
 }
 
-.status-companions-title {
+.status-custom-slots-title {
   font-size: 11px;
   font-weight: 700;
   color: var(--muted);
@@ -1247,59 +1247,49 @@
   text-transform: uppercase;
 }
 
-.status-companions-grid {
+.status-custom-slots-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 
-.companion-app-link {
+.custom-slot-box {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--terminal-border);
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
   border-radius: 8px;
-  text-decoration: none;
   color: var(--text);
-  transition: all 0.15s ease;
+  user-select: none;
 }
 
-.companion-app-link:hover {
-  background: rgba(56, 139, 253, 0.1);
-  border-color: #388bfd;
-  transform: translateY(-1px);
+.custom-slot-icon {
+  font-size: 16px;
+  opacity: 0.6;
 }
 
-.companion-icon {
-  font-size: 18px;
-}
-
-.companion-info {
+.custom-slot-info {
   flex: 1;
   min-width: 0;
 }
 
-.companion-name {
+.custom-slot-title {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.companion-desc {
+.custom-slot-desc {
   font-size: 9.5px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.companion-arrow {
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .status-modal-footer {
@@ -1339,7 +1329,7 @@
   .status-grid {
     grid-template-columns: 1fr;
   }
-  .status-companions-grid {
+  .status-custom-slots-grid {
     grid-template-columns: 1fr;
   }
 }
