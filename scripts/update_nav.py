@@ -363,7 +363,7 @@ def generate_nav_summary(
 
 
 def downsample_unified_indices(
-    y_values: List[Optional[float]], threshold: int = 2000
+    y_values: List[Optional[float]], threshold: int = 5000
 ) -> List[int]:
     """LTTB (Largest Triangle Three Buckets) downsampler returning sampled indices.
 
@@ -492,7 +492,7 @@ def update_nav(
     history_path: str = DEFAULT_HISTORY_PATH,
     summary_path: str = DEFAULT_SUMMARY_PATH,
     chart_path: str = DEFAULT_CHART_PATH,
-    max_chart_points: int = 2000,
+    max_chart_points: int = 5000,
     force: bool = False,
 ) -> Dict:
     """Run full ingestion, analytics, and chart synchronization pipeline."""
@@ -615,7 +615,7 @@ def main():
     parser.add_argument("--summary-file", default=DEFAULT_SUMMARY_PATH, help="Path to nav_summary.json")
     parser.add_argument("--chart-file", default=DEFAULT_CHART_PATH, help="Path to nav_chart.json")
     parser.add_argument(
-        "--max-chart-points", type=int, default=2000, help="Max points for synchronized chart"
+        "--max-chart-points", type=int, default=5000, help="Max points for synchronized chart"
     )
     parser.add_argument("--force", action="store_true", help="Force recalculation and export")
     args = parser.parse_args()
