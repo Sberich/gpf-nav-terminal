@@ -502,6 +502,12 @@ def update_nav(
         with open(history_path, "r", encoding="utf-8") as f:
             try:
                 existing_records = json.load(f)
+                # Sanitize invalid / 0.0 values to None
+                for r in existing_records:
+                    if "plans" in r and isinstance(r["plans"], dict):
+                        for p, v in r["plans"].items():
+                            if v is not None and isinstance(v, (int, float)) and v <= 0.0:
+                                r["plans"][p] = None
             except Exception as e:
                 print(f"Warning: Could not parse existing history file: {e}", file=sys.stderr)
                 existing_records = []
