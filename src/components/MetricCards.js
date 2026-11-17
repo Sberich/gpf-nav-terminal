@@ -79,16 +79,13 @@ export class MetricCards {
     this.currentMode = mode;
     const navBtn = this.container?.querySelector('#hud-btn-mode-nav');
     const pctBtn = this.container?.querySelector('#hud-btn-mode-pct');
-    const hint = this.container?.querySelector('#hud-mode-desc');
     if (navBtn && pctBtn) {
       if (mode === 'nav') {
         navBtn.classList.add('is-active');
         pctBtn.classList.remove('is-active');
-        if (hint) hint.textContent = 'หน่วย: บาท (NAV จริง)';
       } else {
         pctBtn.classList.add('is-active');
         navBtn.classList.remove('is-active');
-        if (hint) hint.textContent = 'หน่วย: % (Base 0%)';
       }
     }
   }
@@ -397,18 +394,15 @@ export class MetricCards {
           </div>
         </div>
 
-        <!-- 10. มุมมองกราฟ (NAV จริง vs % เปลี่ยนแปลง) ทางขวาสุด -->
-        <div class="metric-card ticker-card card-chart-mode" title="สลับโหมดการแสดงผลของกราฟ">
-          <div class="stat-label">
-            <span class="mode-icon">📊</span>
-            <span>มุมมองกราฟ</span>
-          </div>
-          <div class="hud-mode-group" role="group" aria-label="โหมดการแสดงผล">
-            <button class="hud-mode-btn ${this.currentMode === 'nav' ? 'is-active' : ''}" data-mode="nav" id="hud-btn-mode-nav" title="แสดงมูลค่าหน่วยลงทุนจริง (บาท)">NAV จริง</button>
-            <button class="hud-mode-btn ${this.currentMode === 'pct' ? 'is-active' : ''}" data-mode="pct" id="hud-btn-mode-pct" title="เปรียบเทียบผลตอบแทนแบบ % (Base 0% จากวันแรก)">% เปลี่ยนแปลง</button>
-          </div>
-          <div class="stat-sub">
-            <span id="hud-mode-desc">${this.currentMode === 'pct' ? 'หน่วย: % (Base 0%)' : 'หน่วย: บาท (NAV จริง)'}</span>
+        <!-- 10. โหมดกราฟ (NAV จริง vs % เปลี่ยนแปลง) 2 บรรทัดจัดกึ่งกลาง -->
+        <div class="metric-card ticker-card card-chart-mode" title="สลับโหมดการแสดงผลของกราฟ (NAV จริง หรือ % เปลี่ยนแปลง)">
+          <div class="hud-mode-stack" role="group" aria-label="โหมดการแสดงผลกราฟ">
+            <button class="hud-mode-btn ${this.currentMode === 'nav' ? 'is-active' : ''}" data-mode="nav" id="hud-btn-mode-nav" title="แสดงมูลค่าหน่วยลงทุนจริง (บาท)">
+              NAV จริง
+            </button>
+            <button class="hud-mode-btn ${this.currentMode === 'pct' ? 'is-active' : ''}" data-mode="pct" id="hud-btn-mode-pct" title="เปรียบเทียบผลตอบแทนแบบ % (Base 0% จากวันแรก)">
+              % เปลี่ยนแปลง
+            </button>
           </div>
         </div>
       </div>
