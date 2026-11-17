@@ -11,7 +11,7 @@
 .terminal-hud-container,
 .terminal-ticker-bar {
   display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 5px;
   width: 100%;
 }
@@ -20,7 +20,7 @@
   .metric-cards-grid,
   .terminal-hud-container,
   .terminal-ticker-bar {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
@@ -45,6 +45,53 @@
   transition: border-color 0.15s ease, background-color 0.15s ease;
   overflow: hidden;
   position: relative;
+}
+
+.card-chart-mode {
+  border-color: rgba(56, 139, 253, 0.35);
+  background: linear-gradient(135deg, rgba(56, 139, 253, 0.08) 0%, rgba(13, 17, 23, 0.95) 100%);
+}
+
+.hud-mode-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin: 1px 0;
+}
+
+.hud-mode-btn {
+  flex: 1;
+  padding: 3px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: var(--font);
+  border-radius: 3px;
+  border: 1px solid var(--terminal-border);
+  background: var(--terminal-card-hover);
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.hud-mode-btn:hover:not(.is-active) {
+  color: var(--text);
+  border-color: var(--terminal-border-light);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.hud-mode-btn.is-active {
+  background: rgba(56, 139, 253, 0.22);
+  color: #58a6ff;
+  border-color: #388bfd;
+  box-shadow: 0 0 8px rgba(56, 139, 253, 0.35);
+}
+
+.mode-icon {
+  font-size: 11px;
 }
 
 .card-latest-nav {

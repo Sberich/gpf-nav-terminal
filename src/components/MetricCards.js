@@ -58,7 +58,39 @@ export class MetricCards {
     this.summaryData = options.summaryData || null;
     this.historyData = options.historyData || null;
     this.activePlanKey = options.activePlanKey || 'แผนเชิงรุก 35';
+    this.currentMode = options.defaultMode || 'nav';
+    this._initModeListener();
     this.render();
+  }
+
+  _initModeListener() {
+    if (typeof document !== 'undefined' && !this._hasModeListener) {
+      this._hasModeListener = true;
+      document.addEventListener('chart-mode-change', (e) => {
+        if (e.detail?.mode && e.detail.mode !== this.currentMode) {
+          this.setMode(e.detail.mode);
+        }
+      });
+    }
+  }
+
+  setMode(mode) {
+    if (mode !== 'nav' && mode !== 'pct') return;
+    this.currentMode = mode;
+    const navBtn = this.container?.querySelector('#hud-btn-mode-nav');
+    const pctBtn = this.container?.querySelector('#hud-btn-mode-pct');
+    const hint = this.container?.querySelector('#hud-mode-desc');
+    if (navBtn && pctBtn) {
+      if (mode === 'nav') {
+        navBtn.classList.add('is-active');
+        pctBtn.classList.remove('is-active');
+        if (hint) hint.textContent = 'หน่วย: บาท (NAV จริง)';
+      } else {
+        pctBtn.classList.add('is-active');
+        navBtn.classList.remove('is-active');
+        if (hint) hint.textContent = 'หน่วย: % (Base 0%)';
+      }
+    }
   }
 
   setPlan(planKey) {
@@ -353,7 +385,7 @@ export class MetricCards {
           </div>
         </div>
 
-        <!-- 10. ผลตอบแทนเฉลี่ยต่อปี (CAGR) & ATH -->
+        <!-- 9. ผลตอบแทนเฉลี่ยต่อปี (CAGR) & ATH -->
         <div class="metric-card ticker-card card-cagr-ath">
           <div class="stat-label">เฉลี่ยต่อปี (CAGR) & ATH</div>
           <div class="stat-val stat-val-dual">
@@ -364,8 +396,53 @@ export class MetricCards {
             ATH สูงสุด: ${athNav} ฿
           </div>
         </div>
+
+        <!-- 10. มุมมองกราฟ (NAV จริง vs % เปลี่ยนแปลง) ทางขวาสุด -->
+        <div class="metric-card ticker-card card-chart-mode" title="สลับโหมดการแสดงผลของกราฟ">
+          <div class="stat-label">
+            <span class="mode-icon">📊</span>
+            <span>มุมมองกราฟ</span>
+          </div>
+          <div class="hud-mode-group" role="group" aria-label="โหมดการแสดงผล">
+            <button class="hud-mode-btn ${this.currentMode === 'nav' ? 'is-active' : ''}" data-mode="nav" id="hud-btn-mode-nav" title="แสดงมูลค่าหน่วยลงทุนจริง (บาท)">NAV จริง</button>
+            <button class="hud-mode-btn ${this.currentMode === 'pct' ? 'is-active' : ''}" data-mode="pct" id="hud-btn-mode-pct" title="เปรียบเทียบผลตอบแทนแบบ % (Base 0% จากวันแรก)">% เปลี่ยนแปลง</button>
+          </div>
+          <div class="stat-sub">
+            <span id="hud-mode-desc">${this.currentMode === 'pct' ? 'หน่วย: % (Base 0%)' : 'หน่วย: บาท (NAV จริง)'}</span>
+          </div>
+        </div>
       </div>
     `;
+
+    this.bindEvents();
+  }
+
+  bindEvents() {
+    if (!this.container) return;
+    const navBtn = this.container.querySelector ? this.container.querySelector('#hud-btn-mode-nav') : null;
+    const pctBtn = this.container.querySelector ? this.container.querySelector('#hud-btn-mode-pct') : null;
+
+    if (navBtn && typeof navBtn.addEventListener === 'function') {
+      navBtn.addEventListener('click', (e) => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        this.setMode('nav');
+        if (typeof document !== 'undefined') {
+          const event = new CustomEvent('chart-mode-change', { detail: { mode: 'nav' }, bubbles: true });
+          document.dispatchEvent(event);
+        }
+      });
+    }
+
+    if (pctBtn && typeof pctBtn.addEventListener === 'function') {
+      pctBtn.addEventListener('click', (e) => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        this.setMode('pct');
+        if (typeof document !== 'undefined') {
+          const event = new CustomEvent('chart-mode-change', { detail: { mode: 'pct' }, bubbles: true });
+          document.dispatchEvent(event);
+        }
+      });
+    }
   }
 }
 

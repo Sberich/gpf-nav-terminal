@@ -805,6 +805,18 @@ export class ChartView {
       this.renderTradingViewChart();
     }
     this.updateMacdSignalBanner();
+    this._initModeListener();
+  }
+
+  _initModeListener() {
+    if (typeof document !== 'undefined' && !this._hasModeListener) {
+      this._hasModeListener = true;
+      document.addEventListener('chart-mode-change', (e) => {
+        if (e.detail?.mode && e.detail.mode !== this.currentMode) {
+          this.setMode(e.detail.mode);
+        }
+      });
+    }
   }
 
   /**
@@ -821,17 +833,9 @@ export class ChartView {
     this.container.innerHTML = `
       <div class="chart-wrapper trading-chart-card">
         <div class="chart-header">
-          <div class="chart-title-area">
-            <h3 class="chart-title">เปรียบเทียบมูลค่าหน่วยลงทุน (NAV)</h3>
-            <span class="chart-subtitle">แสดงข้อมูลย้อนหลังตามช่วงเวลาและเปรียบเทียบผลตอบแทน</span>
-          </div>
-          <div class="chart-toolbar">
-            <!-- Mode Toggle: NAV จริง vs % เปลี่ยนแปลง -->
-            <div class="chart-mode-group" role="group" aria-label="โหมดการแสดงผล">
-              <button class="mode-btn ${this.currentMode === 'nav' ? 'is-active' : ''}" data-mode="nav" title="แสดงมูลค่าหน่วยลงทุนจริง (บาท)">NAV จริง</button>
-              <button class="mode-btn ${this.currentMode === 'pct' ? 'is-active' : ''}" data-mode="pct" title="เปรียบเทียบผลตอบแทนแบบ % (Base 0% จากวันแรกของช่วงที่เลือก)">% เปลี่ยนแปลง</button>
-            </div>
+          <div class="macd-signal-banner" id="macd-signal-banner" style="display: ${this.showSignalOverlay ? 'flex' : 'none'};"></div>
 
+          <div class="chart-toolbar">
             <!-- Timeframe Group -->
             <div class="timeframe-group" role="group" aria-label="ช่วงเวลาแสดงผล">
               ${btnsHtml}
@@ -853,8 +857,6 @@ export class ChartView {
             </button>
           </div>
         </div>
-
-        <div class="macd-signal-banner" id="macd-signal-banner" style="display: ${this.showSignalOverlay ? 'flex' : 'none'};"></div>
 
         <div class="normalize-banner" id="normalize-banner" style="display: ${this.currentMode === 'pct' ? 'flex' : 'none'};">
           <span class="banner-icon">📊</span>

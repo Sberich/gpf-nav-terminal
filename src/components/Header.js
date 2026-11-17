@@ -71,13 +71,18 @@ export function renderHeader(container) {
         <div class="header-brand">
           <div class="logo-badge" title="กองทุนบำเหน็จบำนาญข้าราชการ">GPF</div>
           <div class="title-group">
-            <h1 class="logo-title">GPF NAV Terminal</h1>
-            <div class="logo-sub-row">
-              <span class="logo-sub header-update-date" id="header-update-text" title="วันทำการล่าสุดที่มีการสรุปข้อมูล NAV">อัปเดต: วันทำการล่าสุด</span>
+            <div class="logo-title-row">
+              <h1 class="logo-title">GPF NAV</h1>
               <span class="live-badge" id="btn-open-terminal-status" title="คลิกเพื่อดูสถานะระบบและข้อมูล NAV ล่าสุด">
                 <span class="live-dot"></span>
                 <span>TERMINAL</span>
               </span>
+            </div>
+            <div class="logo-sub-row">
+              <div class="header-update-badge" id="header-update-badge" title="วันทำการล่าสุดที่มีการสรุปข้อมูล NAV">
+                <span class="update-pulse-dot"></span>
+                <span id="header-update-text">อัปเดต: วันทำการล่าสุด</span>
+              </div>
             </div>
           </div>
         </div>
