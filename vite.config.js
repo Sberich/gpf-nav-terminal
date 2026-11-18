@@ -44,7 +44,7 @@ export default defineConfig({
   plugins: [copyRootCompanionFiles()],
   build: {
     outDir: 'dist',
-    emptyOutDir: true,
+    emptyOutDir: false,
     chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {

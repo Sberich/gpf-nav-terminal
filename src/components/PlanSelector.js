@@ -318,28 +318,17 @@ export class PlanSelector {
           <div class="watchlist-title-row">
             <div class="watchlist-title-group">
               <span class="watchlist-title-icon">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M3 3v18h18"></path>
                   <path d="M18 9l-5 5-4-4-3 3"></path>
                 </svg>
               </span>
-              <span class="watchlist-title">กระดาน 15 แผนลงทุน</span>
+              <span class="watchlist-title rainbow-anim">แผนการลงทุน</span>
             </div>
             <div class="selected-count-badge" id="watchlist-count-badge" title="จำนวนแผนที่เปิดแสดงในกราฟ">
               <span class="count-pulse-dot"></span>
               <span class="count-text"><span class="active-count">${this.activePlans.size}</span>/15 แผน</span>
             </div>
-          </div>
-          <div class="watchlist-hint">
-            <span class="hint-pill hint-pill-primary" title="คลิกที่ชื่อแผนเพื่อสลับดูกราฟและข้อมูลเดี่ยว">
-              <span class="hint-pill-key">คลิกชื่อ</span>
-              <span class="hint-pill-label">แผนหลัก</span>
-            </span>
-            <span class="hint-pill-divider">·</span>
-            <span class="hint-pill hint-pill-compare" title="ติ๊กถูกช่องสี่เหลี่ยมเพื่อเปิดเปรียบเทียบในกราฟ">
-              <span class="hint-pill-key">☑ ติ๊กถูก</span>
-              <span class="hint-pill-label">เทียบกราฟ</span>
-            </span>
           </div>
         </div>
 
