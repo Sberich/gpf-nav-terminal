@@ -388,15 +388,16 @@ export function analyzePlanTechnical(chartData, planName) {
     const canSignal = (i - lastSignalIdx) >= cooldown;
 
     // Buy condition (Golden Cross / สะสม):
-    // 1. Price is above EMA 20
-    // 2. EMA 20 is above EMA 50 OR Price is above EMA 50
-    // 3. MACD Histogram is positive (> 0)
-    // 4. RSI is healthy (>= 48)
-    const buyCond = (price >= e20) && (e20 >= e50 || price >= e50) && (h > 0) && (r >= 48);
+    // 1. Major Trend Alignment: EMA 20 is above or equal to EMA 50
+    // 2. Price confirmation: Price is above EMA 20
+    // 3. Momentum confirmation: MACD Histogram is positive (> 0)
+    // 4. Strength confirmation: RSI is healthy (>= 48)
+    const buyCond = (e20 >= e50) && (price >= e20) && (h > 0) && (r >= 48);
 
     // Sell condition (Dead Cross / พักเงิน):
-    // Price breaks below EMA 20 AND (MACD Hist turns negative OR Price drops below EMA 50 OR RSI deteriorates < 46)
-    const sellCond = (price < e20) && (h < 0 || price < e50 || r < 46);
+    // 1. Major Trend Reversal: EMA 20 crosses below EMA 50, OR
+    // 2. Severe Breakdown: Price drops below EMA 50 with negative MACD Momentum (hist < 0)
+    const sellCond = (e20 < e50) || (price < e50 && h < 0);
 
     if (currentState !== 'golden' && buyCond && canSignal) {
       crosses.push({ type: 'golden', date: dates[i], price: values[i], index: i });

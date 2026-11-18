@@ -31,6 +31,7 @@ export class TradingViewChart {
     this.secondarySeriesList = [];
     this.markersPrimitive = null;
     this.priceLines = [];
+    this.curveBadgeEl = null;
     this.legendEl = null;
     this.wrapperEl = null;
     this.renderEl = null;
@@ -89,12 +90,33 @@ export class TradingViewChart {
           color: rgba(156, 163, 175, 0.35);
           letter-spacing: 0.5px;
         ">TradingView · Lightweight Charts</div>
+        <!-- On-Curve Floating Price Badge (Follows hovered point directly on the line) -->
+        <div class="tv-curve-badge" style="
+          position: absolute;
+          display: none;
+          z-index: 25;
+          pointer-events: none;
+          font-family: 'Sarabun', sans-serif;
+          font-size: 11.5px;
+          font-weight: 700;
+          line-height: 1.2;
+          padding: 3px 8px;
+          border-radius: 5px;
+          background: rgba(15, 23, 42, 0.94);
+          color: #ffffff;
+          border: 1.5px solid #10B981;
+          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 10px rgba(16, 185, 129, 0.35);
+          transform: translate(-50%, -140%);
+          white-space: nowrap;
+          transition: transform 0.05s ease-out;
+        "></div>
         <div class="tv-render-canvas" style="width: 100%; height: 100%; min-height: 480px;"></div>
       </div>
     `;
 
     this.wrapperEl = this.container.querySelector('.tv-wrapper');
     this.legendEl = this.container.querySelector('.tv-legend');
+    this.curveBadgeEl = this.container.querySelector('.tv-curve-badge');
     this.renderEl = this.container.querySelector('.tv-render-canvas');
 
     const isDark = this.currentTheme === 'dark';
@@ -115,7 +137,7 @@ export class TradingViewChart {
         horzLines: { color: gridColor }
       },
       crosshair: {
-        mode: CrosshairMode.Normal,
+        mode: CrosshairMode.Magnet,
         vertLine: {
           color: isDark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(0, 0, 0, 0.25)',
           width: 1,
@@ -149,6 +171,14 @@ export class TradingViewChart {
 
     this.chart.subscribeCrosshairMove(this._onCrosshairMove);
     this.chart.subscribeClick(this._onChartClick);
+
+    if (this.renderEl) {
+      this.renderEl.addEventListener('mouseleave', () => {
+        if (this.curveBadgeEl) {
+          this.curveBadgeEl.style.display = 'none';
+        }
+      });
+    }
   }
 
   /**
@@ -429,6 +459,9 @@ export class TradingViewChart {
     if (!this.legendEl) return;
 
     if (!param || !param.time || !param.seriesData || !this.primarySeries) {
+      if (this.curveBadgeEl) {
+        this.curveBadgeEl.style.display = 'none';
+      }
       // Revert to latest data point
       if (this.chartData && this.chartData.dates) {
         const lastDate = this.chartData.dates[this.chartData.dates.length - 1];
@@ -443,6 +476,34 @@ export class TradingViewChart {
     const dateStr = typeof param.time === 'string' ? param.time : null;
     const val = data?.value ?? null;
     this.updateLegend(dateStr, val);
+
+    // Update on-curve floating badge right at the green dot (the hovered point on the line)
+    if (this.curveBadgeEl && val !== null && val !== undefined) {
+      const coordY = this.primarySeries.priceToCoordinate(val);
+      const coordX = param.point ? param.point.x : (this.chart?.timeScale() ? this.chart.timeScale().timeToCoordinate(param.time) : null);
+
+      if (coordX !== null && coordY !== null && !isNaN(coordX) && !isNaN(coordY)) {
+        const primaryColor = getPlanColor(this.primaryPlan, this.summaryData);
+        const isPct = this.currentMode === 'pct';
+        const formattedVal = isPct
+          ? `${val >= 0 ? '+' : ''}${val.toFixed(2)}%`
+          : `${val.toFixed(4)} ฿`;
+
+        // If too close to the top, flip badge below the dot
+        const isNearTop = coordY < 32;
+        this.curveBadgeEl.style.transform = isNearTop ? 'translate(-50%, 25%)' : 'translate(-50%, -135%)';
+        this.curveBadgeEl.style.display = 'block';
+        this.curveBadgeEl.style.left = `${coordX}px`;
+        this.curveBadgeEl.style.top = `${coordY}px`;
+        this.curveBadgeEl.style.borderColor = primaryColor;
+        this.curveBadgeEl.style.boxShadow = `0 4px 14px rgba(0, 0, 0, 0.6), 0 0 10px ${this._hexToRgba(primaryColor, 0.45)}`;
+        this.curveBadgeEl.innerHTML = `<span style="color: ${primaryColor}; font-weight: 800;">${this.primaryPlan}</span>: <span>${formattedVal}</span>`;
+      } else {
+        this.curveBadgeEl.style.display = 'none';
+      }
+    } else if (this.curveBadgeEl) {
+      this.curveBadgeEl.style.display = 'none';
+    }
   }
 
   /**
@@ -610,6 +671,8 @@ export class TradingViewChart {
     this.ema50Series = null;
     this.markersPrimitive = null;
     this.priceLines = [];
+    this.curveBadgeEl = null;
+    this.legendEl = null;
     if (this.container) {
       this.container.innerHTML = '';
     }
