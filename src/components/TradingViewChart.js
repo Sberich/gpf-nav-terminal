@@ -106,7 +106,7 @@ export class TradingViewChart {
           color: #ffffff;
           border: 1.5px solid #10B981;
           box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 10px rgba(16, 185, 129, 0.35);
-          transform: translate(-50%, -140%);
+          transform: translate(-50%, calc(-100% - 16px));
           white-space: nowrap;
           transition: transform 0.05s ease-out;
         "></div>
@@ -489,9 +489,9 @@ export class TradingViewChart {
           ? `${val >= 0 ? '+' : ''}${val.toFixed(2)}%`
           : `${val.toFixed(4)} ฿`;
 
-        // If too close to the top, flip badge below the dot
-        const isNearTop = coordY < 32;
-        this.curveBadgeEl.style.transform = isNearTop ? 'translate(-50%, 25%)' : 'translate(-50%, -135%)';
+        // If too close to the top, flip badge below the dot with comfortable clearance
+        const isNearTop = coordY < 42;
+        this.curveBadgeEl.style.transform = isNearTop ? 'translate(-50%, 16px)' : 'translate(-50%, calc(-100% - 16px))';
         this.curveBadgeEl.style.display = 'block';
         this.curveBadgeEl.style.left = `${coordX}px`;
         this.curveBadgeEl.style.top = `${coordY}px`;
