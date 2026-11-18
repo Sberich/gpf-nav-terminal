@@ -41,6 +41,9 @@ export class TradingViewChart {
     this.primaryPlan = options.primaryPlan || 'แผนเชิงรุก 35';
     this.activePlans = new Set(options.activePlans || ['แผนเชิงรุก 35']);
     this.showSignals = options.showSignals !== false;
+    this.showEma = options.showEma !== false;
+    this.ema20Series = null;
+    this.ema50Series = null;
 
     this._lastClickTime = 0;
     this._onChartClick = this._onChartClick.bind(this);
@@ -161,6 +164,7 @@ export class TradingViewChart {
     timeframe = '1Y',
     theme = 'dark',
     showSignals = true,
+    showEma = true,
     analysis = null,
     pins = []
   }) {
@@ -172,6 +176,7 @@ export class TradingViewChart {
     this.primaryPlan = primaryPlan || this.primaryPlan;
     this.activePlans = activePlans ? new Set(activePlans) : this.activePlans;
     this.showSignals = showSignals;
+    this.showEma = showEma;
     this.cachedAnalysis = analysis;
     this.cachedPins = pins;
     this.chartData = chartData;
@@ -186,6 +191,14 @@ export class TradingViewChart {
       try { this.chart.removeSeries(sec); } catch (e) {}
     }
     this.secondarySeriesList = [];
+    if (this.ema20Series) {
+      try { this.chart.removeSeries(this.ema20Series); } catch (e) {}
+      this.ema20Series = null;
+    }
+    if (this.ema50Series) {
+      try { this.chart.removeSeries(this.ema50Series); } catch (e) {}
+      this.ema50Series = null;
+    }
     this.markersPrimitive = null;
     this.priceLines = [];
 
@@ -279,6 +292,54 @@ export class TradingViewChart {
       });
       secSeries.setData(secData);
       this.secondarySeriesList.push(secSeries);
+    }
+
+    // 2.5 Add Dual EMA Lines (EMA 20 Gold, EMA 50 Sky Blue) on primary plan in NAV mode
+    if (this.showEma && !isPct && analysis && analysis.ema20 && analysis.ema50 && analysis.dates) {
+      const ema20Points = [];
+      const ema50Points = [];
+      const primaryDatesSet = new Set(primaryData.map(d => d.time));
+
+      for (let i = 0; i < analysis.dates.length; i++) {
+        const dStr = analysis.dates[i];
+        if (!primaryDatesSet.has(dStr)) continue;
+
+        const val20 = analysis.ema20[i];
+        const val50 = analysis.ema50[i];
+
+        if (val20 != null && !isNaN(val20) && val20 > 0) {
+          ema20Points.push({ time: dStr, value: Number(val20.toFixed(4)) });
+        }
+        if (val50 != null && !isNaN(val50) && val50 > 0) {
+          ema50Points.push({ time: dStr, value: Number(val50.toFixed(4)) });
+        }
+      }
+
+      if (ema20Points.length > 0) {
+        this.ema20Series = this.chart.addSeries(LineSeries, {
+          color: '#f59e0b', // Gold / Amber
+          lineWidth: 1.5,
+          lineStyle: LineStyle.Solid,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+          title: 'EMA 20'
+        });
+        this.ema20Series.setData(ema20Points);
+      }
+
+      if (ema50Points.length > 0) {
+        this.ema50Series = this.chart.addSeries(LineSeries, {
+          color: '#388bfd', // Sky Blue
+          lineWidth: 1.5,
+          lineStyle: LineStyle.Solid,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+          title: 'EMA 50'
+        });
+        this.ema50Series.setData(ema50Points);
+      }
     }
 
     // 3. Add Tactical Signal Markers (Overlay)
@@ -429,6 +490,18 @@ export class TradingViewChart {
       }
     }
 
+    let emaBadge = '';
+    if (this.showEma && !isPct && this.cachedAnalysis?.ema20 && this.cachedAnalysis?.ema50 && dateStr) {
+      const idx = this.cachedAnalysis.dates?.indexOf(dateStr);
+      if (idx !== -1 && idx != null) {
+        const val20 = this.cachedAnalysis.ema20[idx];
+        const val50 = this.cachedAnalysis.ema50[idx];
+        if (val20 && val50) {
+          emaBadge = ` · <span style="color: #f59e0b; font-weight: 600;">EMA20: ${val20.toFixed(2)}</span> · <span style="color: #388bfd; font-weight: 600;">EMA50: ${val50.toFixed(2)}</span>`;
+        }
+      }
+    }
+
     this.legendEl.innerHTML = `
       <div style="display: flex; align-items: center; gap: 6px;">
         <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${primaryColor};"></span>
@@ -436,7 +509,7 @@ export class TradingViewChart {
         ${crossBadge}
       </div>
       <div style="color: var(--terminal-muted, #9ca3af); font-size: 11px;">
-        ราคา: <strong style="color: ${primaryColor}; font-size: 13px;">${valFormatted}</strong>
+        ราคา: <strong style="color: ${primaryColor}; font-size: 13px;">${valFormatted}</strong>${emaBadge}
         ${dateFormatted ? ` · วันที่: <span>${dateFormatted}</span>` : ''}
       </div>
     `;
@@ -531,6 +604,12 @@ export class TradingViewChart {
       } catch (err) {}
       this.chart = null;
     }
+    this.primarySeries = null;
+    this.secondarySeriesList = [];
+    this.ema20Series = null;
+    this.ema50Series = null;
+    this.markersPrimitive = null;
+    this.priceLines = [];
     if (this.container) {
       this.container.innerHTML = '';
     }

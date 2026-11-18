@@ -488,6 +488,37 @@ async function runTests() {
   assert.ok(subOptions.plotOptions.bar.colors.ranges.length >= 2, 'Must have green and red ranges for histogram');
   console.log('✓ Hybrid MACD Tactical Signal engine and Sub-Chart options verified');
 
+  console.log('[Test 10] Verifying Dual-EMA Overlay (EMA 20/50) and Smart 3-Layer Signal Filtering...');
+  const { calcRSISeries } = await import('../src/components/ChartView.js');
+  assert.ok(typeof calcRSISeries === 'function', 'calcRSISeries must be exported');
+
+  // Verify EMA 20 and EMA 50 calculations in analysis
+  assert.ok(Array.isArray(eqAnalysis.ema20), 'eqAnalysis must return ema20 array');
+  assert.ok(Array.isArray(eqAnalysis.ema50), 'eqAnalysis must return ema50 array');
+  assert.strictEqual(eqAnalysis.ema20.length, eqAnalysis.values.length, 'ema20 length must match values');
+  assert.strictEqual(eqAnalysis.ema50.length, eqAnalysis.values.length, 'ema50 length must match values');
+
+  // Verify alternating Golden/Dead crosses and cooldown separation
+  let prevState = null;
+  let prevIdx = -999;
+  for (const cross of eqAnalysis.crosses) {
+    assert.notStrictEqual(cross.type, prevState, 'Cross signals must alternate between golden and dead');
+    assert.ok(cross.index - prevIdx >= 12, 'Cross signals must respect the 12-bar cooldown guard');
+    prevState = cross.type;
+    prevIdx = cross.index;
+  }
+
+  // Verify ChartView toggleEma and showEma
+  const chartViewInstance = new ChartView(document.createElement('div'), {
+    chartData,
+    summaryData
+  });
+  assert.strictEqual(typeof chartViewInstance.toggleEma, 'function', 'ChartView must have toggleEma method');
+  const initialEma = chartViewInstance.showEma;
+  chartViewInstance.toggleEma();
+  assert.strictEqual(chartViewInstance.showEma, !initialEma, 'toggleEma must flip showEma state');
+  console.log('✓ Dual-EMA Overlay and Smart 3-Layer Filter verified');
+
   console.log('ALL CHART TESTS PASSED SUCCESSFULLY!');
 }
 
