@@ -1,26 +1,41 @@
 @echo off
-chcp 65001 > nul
+title GPF NAV Remaster - Sync to GitHub
+cls
 echo ========================================================
-echo    กำลังเตรียมไฟล์และซิงค์ข้อมูลขึ้น GitHub
+echo    GPF NAV Remaster - Syncing Files to GitHub
 echo ========================================================
 echo.
-cd /d "C:\Users\TNKPTP\Documents\GPF-Remaster"
+cd /d "%~dp0"
 
-echo [1/3] กำลังทดสอบ Build ไฟล์เว็บลง dist...
+echo [1/3] Building production bundle (npm run build)...
 call npm run build
+if %errorlevel% neq 0 (
+    echo.
+    echo [ERROR] Build failed! Please check errors above.
+    pause
+    exit /b %errorlevel%
+)
 
 echo.
-echo [2/3] กำลังบันทึกไฟล์ทั้งหมดเข้า Git...
+echo [2/3] Adding and committing all updated files to Git...
 git add .
-git commit -m "feat: complete companion apps sync, auto-copy plugin, and sw v2"
+git commit -m "feat(sync): update NAV data to 16 Nov 2569, elevate on-curve badge, and optimize trend filter"
 
 echo.
-echo [3/3] กำลังส่งไฟล์ทั้งหมดขึ้น GitHub (origin main)...
+echo [3/3] Pushing all files to GitHub (origin main)...
 git push origin main --force
+if %errorlevel% neq 0 (
+    echo.
+    echo.
+    echo [NOTICE] If Git asks for sign-in, please complete login in your browser.
+    pause
+    exit /b %errorlevel%
+)
 
 echo.
 echo ========================================================
-echo    เสร็จสมบูรณ์! ไฟล์ทั้งหมดถูกอัปเดตขึ้น GitHub เรียบร้อย
-echo    Cloudflare Pages จะเริ่มดึงไฟล์ไปขึ้นเว็บจริงใน 1-2 นาที
+echo    SUCCESS! All files uploaded to GitHub successfully.
+echo    Cloudflare Pages will deploy the live site in 1-2 min.
 echo ========================================================
+echo.
 pause
