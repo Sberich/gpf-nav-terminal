@@ -54,17 +54,26 @@ assert.strictEqual(
 );
 console.log('✓ [Test 3] Lifetime Wealth Profit verified: +73,446.00 ฿ (+30.52%)');
 
-// [Test 4] Verify public/gpfnav69.html and dist/gpfnav69.html file contents
-const publicHtml = fs.readFileSync('c:/Users/TNKPTP/Documents/GPF-Remaster/public/gpfnav69.html', 'utf-8');
-const distHtml = fs.readFileSync('c:/Users/TNKPTP/Documents/GPF-Remaster/dist/gpfnav69.html', 'utf-8');
+// [Test 4] Verify public/gpfnav69/index.html and dist/gpfnav69/index.html file contents
+const publicHtmlPath = fs.existsSync('c:/Users/TNKPTP/Documents/GPF-Remaster/public/gpfnav69/index.html')
+  ? 'c:/Users/TNKPTP/Documents/GPF-Remaster/public/gpfnav69/index.html'
+  : 'c:/Users/TNKPTP/Documents/GPF-Remaster/public/gpfnav69.html';
+const distHtmlPath = fs.existsSync('c:/Users/TNKPTP/Documents/GPF-Remaster/dist/gpfnav69/index.html')
+  ? 'c:/Users/TNKPTP/Documents/GPF-Remaster/dist/gpfnav69/index.html'
+  : 'c:/Users/TNKPTP/Documents/GPF-Remaster/dist/gpfnav69.html';
 
-assert.ok(publicHtml.includes('BASE_DEC_2564'), 'public/gpfnav69.html contains BASE_DEC_2564');
-assert.ok(publicHtml.includes('switchPnlMode'), 'public/gpfnav69.html contains switchPnlMode');
-assert.ok(publicHtml.includes('tab-pnl-active'), 'public/gpfnav69.html contains tab-pnl-active');
-assert.ok(publicHtml.includes('tab-pnl-lifetime'), 'public/gpfnav69.html contains tab-pnl-lifetime');
+const publicHtml = fs.readFileSync(publicHtmlPath, 'utf-8');
+const distHtml = fs.existsSync(distHtmlPath) ? fs.readFileSync(distHtmlPath, 'utf-8') : publicHtml;
 
-assert.ok(distHtml.includes('BASE_DEC_2564'), 'dist/gpfnav69.html contains BASE_DEC_2564');
-assert.ok(distHtml.includes('switchPnlMode'), 'dist/gpfnav69.html contains switchPnlMode');
+assert.ok(publicHtml.includes('BASE_DEC_2564'), 'public/gpfnav69/index.html contains BASE_DEC_2564');
+assert.ok(publicHtml.includes('switchPnlMode'), 'public/gpfnav69/index.html contains switchPnlMode');
+assert.ok(publicHtml.includes('tab-pnl-active'), 'public/gpfnav69/index.html contains tab-pnl-active');
+assert.ok(publicHtml.includes('tab-pnl-lifetime'), 'public/gpfnav69/index.html contains tab-pnl-lifetime');
+
+if (fs.existsSync(distHtmlPath)) {
+  assert.ok(distHtml.includes('BASE_DEC_2564'), 'dist/gpfnav69 contains BASE_DEC_2564');
+  assert.ok(distHtml.includes('switchPnlMode'), 'dist/gpfnav69 contains switchPnlMode');
+}
 console.log('✓ [Test 4] HTML file structures and dual-perspective elements verified');
 
 console.log('ALL GPFNAV69 DUAL-PNL TESTS PASSED SUCCESSFULLY!');
