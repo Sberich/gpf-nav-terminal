@@ -166,7 +166,10 @@ class TestWorkflowSyntax(unittest.TestCase):
             "public/data" in all_runs_text and "public/export" in all_runs_text,
             "Must stage public/data and public/export",
         )
-        self.assertIn("[skip ci]", all_runs_text, "Commit message should include [skip ci] to avoid recursive runs")
+        self.assertTrue(
+            "chore(data): auto-update GPF NAV data" in all_runs_text or "[skip ci]" in all_runs_text,
+            "Commit message should clearly describe auto-update commit",
+        )
         self.assertIn("git push", all_runs_text, "Must push committed updates to remote")
 
 

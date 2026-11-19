@@ -389,6 +389,37 @@ class TestAnalytics(unittest.TestCase):
             )
             self.assertEqual(res3["records_added"], 0)
 
+    def test_upsert_records_updates_past_nulls_and_revisions(self):
+        from update_nav import upsert_records
+        existing = [
+            {"date": "2026-11-10", "plans": {"แผนเชิงรุก 35": 35.0, "แผนทองคำ": None}},
+            {"date": "2026-11-11", "plans": {"แผนเชิงรุก 35": 35.5, "แผนทองคำ": 50.0}},
+        ]
+        incoming = [
+            # 1. Update past null on 2026-11-10 (Gold now populated)
+            {"date": "2026-11-10", "plans": {"แผนเชิงรุก 35": 35.0, "แผนทองคำ": 49.8}},
+            # 2. Update revision on 2026-11-11 (Active 35 revised from 35.5 to 35.6)
+            {"date": "2026-11-11", "plans": {"แผนเชิงรุก 35": 35.6, "แผนทองคำ": 50.0}},
+            # 3. Insert brand new date
+            {"date": "2026-11-12", "plans": {"แผนเชิงรุก 35": 36.0, "แผนทองคำ": 50.2}},
+        ]
+        updated, added, updated_cnt = upsert_records(existing, incoming)
+        self.assertEqual(added, 1)
+        self.assertEqual(updated_cnt, 2)
+        self.assertEqual(len(updated), 3)
+
+        # Verify 2026-11-10 was backfilled
+        rec_10 = next(r for r in updated if r["date"] == "2026-11-10")
+        self.assertEqual(rec_10["plans"]["แผนทองคำ"], 49.8)
+
+        # Verify 2026-11-11 was updated
+        rec_11 = next(r for r in updated if r["date"] == "2026-11-11")
+        self.assertEqual(rec_11["plans"]["แผนเชิงรุก 35"], 35.6)
+
+        # Verify 2026-11-12 was appended
+        self.assertEqual(updated[-1]["date"], "2026-11-12")
+        self.assertEqual(updated[-1]["plans"]["แผนเชิงรุก 35"], 36.0)
+
 
 if __name__ == "__main__":
     unittest.main()
