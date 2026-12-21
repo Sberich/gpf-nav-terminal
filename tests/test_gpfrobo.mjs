@@ -292,9 +292,72 @@ test('11. Static security, AI chat history role, and SW hygiene checks', () => {
   assert.ok(html.includes('function escapeHtml('), 'Hoisted escapeHtml helper must exist');
   assert.ok(html.includes('function safeGetStorage(') && html.includes('function safeSetStorage('), 'safeGetStorage/safeSetStorage helpers must exist');
   assert.ok(html.includes('id="unlockPortBtn"'), 'unlockPortBtn must exist for optional PIN unlock');
-  assert.ok(sw.includes("gpf-robo-cache-v4"), 'SW cache name must be bumped to gpf-robo-cache-v4');
+  assert.ok(sw.includes("gpf-robo-cache-v5"), 'SW cache name must be bumped to gpf-robo-cache-v5');
   assert.ok(!sw.includes('apexcharts'), 'Unused apexcharts must be removed from robo sw.js');
   assert.ok(!sw.includes('Sarabun'), 'Unused Sarabun font must be removed from robo sw.js');
+});
+
+// Test 12: runStrategyBacktest on real nav_chart.json (T+2 lag, <=12 swaps/yr, zero mutation)
+test('12. runStrategyBacktest (tactical & sniper) obeys T+2 lag, <=12 swaps/yr, and does not mutate planMetrics', () => {
+  const beforeSnap = vm.runInContext(`JSON.stringify(planMetrics.map(m => ({ name: m.name, cagr: m.cagr, mdd: m.mdd, sharpe: m.sharpe })))`, ctx);
+  const t0 = Date.now();
+  const btTac = vm.runInContext(`runStrategyBacktest('tactical', 38, 20)`, ctx);
+  const btSnp = vm.runInContext(`runStrategyBacktest('sniper', 38, 35)`, ctx);
+  const elapsedMs = Date.now() - t0;
+  const afterSnap = vm.runInContext(`JSON.stringify(planMetrics.map(m => ({ name: m.name, cagr: m.cagr, mdd: m.mdd, sharpe: m.sharpe })))`, ctx);
+
+  assert.equal(beforeSnap, afterSnap, 'planMetrics must NOT be mutated by backtest');
+  assert.ok(elapsedMs < 500, `Both backtests should run fast (<500ms), took ${elapsedMs}ms`);
+  for (const [label, bt] of [['tactical', btTac], ['sniper', btSnp]]) {
+    assert.ok(bt, `${label} backtest returned null`);
+    assert.equal(bt.meta.lagDays, 2, `${label} must enforce T+2 lag`);
+    assert.equal(bt.meta.maxSwapsPerYear, 12, `${label} must enforce <=12 swaps/yr`);
+    assert.ok(Number.isFinite(bt.strategy.cagr) && Number.isFinite(bt.strategy.mdd) && Number.isFinite(bt.strategy.sharpe), `${label} strategy metrics must be finite`);
+    assert.ok(Number.isFinite(bt.benchmark.cagr) && Number.isFinite(bt.benchmark.mdd) && Number.isFinite(bt.benchmark.sharpe), `${label} benchmark metrics must be finite`);
+    assert.equal(bt.strategy.nav.length, bt.benchmark.nav.length, `${label} strategy/benchmark window mismatch`);
+    for (let i = 1; i < bt.strategy.nav.length; i++) {
+      const dailyMove = Math.abs(bt.strategy.nav[i] / bt.strategy.nav[i - 1] - 1);
+      assert.ok(dailyMove < 0.10, `${label} impossible single-day jump at ${bt.dates[i]}: ${(dailyMove * 100).toFixed(2)}%`);
+    }
+    for (const [yr, cnt] of Object.entries(bt.meta.swapsByYear)) {
+      assert.ok(cnt <= 12, `${label} year ${yr} exceeded 12 swaps: ${cnt}`);
+    }
+  }
+  // Strategic mode should return null (no backtest needed)
+  const btStrat = vm.runInContext(`runStrategyBacktest('strategic', 38, 20)`, ctx);
+  assert.equal(btStrat, null);
+});
+
+// Test 13: buildRoboContextSummary empty before analysis, bounded after analysis
+test('13. buildRoboContextSummary returns empty before analysis and bounded summary after', () => {
+  const empty = vm.runInContext('buildRoboContextSummary()', ctx);
+  assert.equal(empty, '', 'Should return empty string before analysis');
+  const summary = vm.runInContext(`(() => {
+    analysisResult = generateRecommendation(38, 20, 'tactical');
+    currentAnalysisMeta = { age: 38, risk: 20, style: 'tactical', balance: 340000, salary: 32000, adjustInflation: false };
+    currentMcResult = { p50: [340000, 4500000], p10: [340000, 3200000], successRate: 0.91 };
+    currentBacktestResult = runStrategyBacktest('tactical', 38, 20);
+    return buildRoboContextSummary();
+  })()`, ctx);
+  assert.ok(summary.length > 50 && summary.length <= 1200, `Unexpected summary length: ${summary.length}`);
+  assert.ok(summary.includes('Tactical'), 'Summary should include style');
+  assert.ok(summary.includes('Monte Carlo'), 'Summary should include Monte Carlo P50');
+  assert.ok(summary.includes('Backtest'), 'Summary should include Backtest summary');
+});
+
+// Test 14: Frontend roboContext payload & GAS Code.js compatibility check
+test('14. Frontend sends roboContext and GAS Code.js accepts ai/model roles + capped roboContext', () => {
+  assert.ok(html.includes('roboContext, deviceId: getDeviceId()'), 'AI Chat POST must include roboContext');
+  assert.ok(html.includes('fetchAiResponse(text, historyPayload, roboContext)'), 'google.script.run must pass roboContext');
+  const gasPath = path.resolve(rootDir, '..', 'GPF1', 'appsscript', 'Code.js');
+  if (fs.existsSync(gasPath)) {
+    const gasCode = fs.readFileSync(gasPath, 'utf8');
+    new vm.Script(gasCode, { filename: 'appsscript/Code.js' });
+    assert.ok(gasCode.includes("payload.roboContext || ''"), 'GAS doPost must pass payload.roboContext');
+    assert.ok(gasCode.includes("function fetchAiResponse(userMessage, history = [], roboContext = '')"), 'GAS fetchAiResponse must accept roboContext');
+    assert.ok(gasCode.includes(".slice(0, 1500)"), 'GAS must cap roboContext length');
+    assert.ok(gasCode.includes("msg.role === 'ai' || msg.role === 'model'"), 'GAS must accept both ai and model roles');
+  }
 });
 
 console.log(`\n🎉 All ${passed} GPF Robo tests passed!\n`);

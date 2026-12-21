@@ -471,6 +471,21 @@
             <div class="alloc-bar" id="allocBar"></div>
             <div id="allocBreakdown"></div>
           </div>
+
+          <!-- Tactical / Sniper Backtest (Read-Only Simulation) -->
+          <div id="backtestSection" style="display:none;margin-top:1.5rem;padding-top:1.2rem;border-top:1px solid var(--border)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem">
+              <div style="font-size:.9rem;font-weight:600;color:var(--text)"><i class="fa-solid fa-clock-rotate-left" style="color:var(--cyan)"></i> Backtest ย้อนหลังเทียบ Buy &amp; Hold</div>
+              <span id="btMetaBadge" style="font-size:.68rem;color:var(--cyan);background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.28);padding:2px 8px;border-radius:12px;white-space:nowrap"></span>
+            </div>
+            <div class="table-wrap" style="margin-bottom:.8rem">
+              <table class="data-table" id="btCompareTable" style="font-size:.78rem"></table>
+            </div>
+            <div style="position:relative;width:100%;height:150px;background:rgba(0,0,0,0.15);border-radius:var(--radius-sm);border:1px solid rgba(255,255,255,0.05);overflow:hidden">
+              <canvas id="btChart" style="width:100%;height:150px;display:block"></canvas>
+            </div>
+            <div id="btInsight" style="margin-top:.65rem;font-size:.76rem;color:var(--muted);line-height:1.5"></div>
+          </div>
         </div>
 
         <div class="glass animate-in delay-1">
@@ -2197,6 +2212,522 @@
   
   let currentMcResult = null;
   let currentAge = 35;
+  let currentBacktestResult = null;
+  let currentAnalysisMeta = null;
+
+  function buildPrecomputedSeriesForBacktest(plan) {
+    const nav = plan.nav || [];
+    const n = nav.length;
+    const rsiAt = new Array(n).fill(50);
+    const volAt = new Array(n).fill(0);
+    const rets = plan.returns || calcLogReturns(nav);
+
+    // O(T) Welford expanding volatility (zero look-ahead)
+    let vCount = 0, vMean = 0, vM2 = 0;
+    for (let t = 0; t < n; t++) {
+      const r = rets[t];
+      if (r !== null && r !== undefined && Number.isFinite(r)) {
+        vCount++;
+        const delta = r - vMean;
+        vMean += delta / vCount;
+        vM2 += delta * (r - vMean);
+      }
+      volAt[t] = vCount >= 10 ? Math.sqrt((vM2 / (vCount - 1)) * 252) : 0;
+    }
+
+    // O(T) Wilder RSI(14) matching calcRSI(nav.slice(0, t+1), 14)
+    const period = 14;
+    let validCount = 0;
+    let prevVal = null;
+    let initGains = 0, initLosses = 0;
+    let avgGain = 0, avgLoss = 0;
+    for (let t = 0; t < n; t++) {
+      const curr = nav[t];
+      if (curr !== null && curr !== undefined && curr > 0) {
+        validCount++;
+        if (prevVal !== null) {
+          const ch = curr - prevVal;
+          const gain = ch > 0 ? ch : 0;
+          const loss = ch < 0 ? -ch : 0;
+          if (validCount <= period + 1) {
+            initGains += gain;
+            initLosses += loss;
+            if (validCount === period + 1) {
+              avgGain = initGains / period;
+              avgLoss = initLosses / period;
+            }
+          } else {
+            avgGain = ((avgGain * (period - 1)) + gain) / period;
+            avgLoss = ((avgLoss * (period - 1)) + loss) / period;
+          }
+        }
+        prevVal = curr;
+      }
+      if (validCount <= period) {
+        rsiAt[t] = 50;
+      } else if (avgLoss === 0) {
+        rsiAt[t] = avgGain > 0 ? 100 : 50;
+      } else {
+        rsiAt[t] = 100 - (100 / (1 + (avgGain / avgLoss)));
+      }
+    }
+
+    return { plan, nav, rsiAt, volAt };
+  }
+
+  function computeTacticalWeightsAt(precompEligible, safePlan, endIdx, age, riskTolerance, style) {
+    const baseEquityTarget = getEquityTarget(age);
+    const riskMultiplier = { 5: 0.3, 10: 0.6, 20: 1.0, 35: 1.2, 50: 1.5 }[riskTolerance] || 1.0;
+    const maxEquity = riskTolerance >= 50 ? 1.0 : 0.85;
+    const equityTarget = Math.min(maxEquity, baseEquityTarget * riskMultiplier);
+    const safeTarget = 1 - equityTarget;
+    const isHighRisk = riskTolerance >= 35;
+
+    const candidates = [];
+    if (style === 'sniper') {
+      const LOOKBACK = 21;
+      const SHORT_LOOKBACK = 5;
+      for (const item of precompEligible) {
+        if (item.plan.name === safePlan.name) continue;
+        const vol = item.volAt[endIdx];
+        if (vol <= 0) continue;
+        const slice = item.nav.slice(Math.max(0, endIdx - 120), endIdx + 1);
+        const mom = safeMomentum(slice, LOOKBACK);
+        const shortMom = safeMomentum(slice, SHORT_LOOKBACK);
+        if (mom === null || shortMom === null) continue;
+        const rsi = item.rsiAt[endIdx];
+        const volThreshold = vol * Math.sqrt(LOOKBACK / 252) * 0.5;
+        const isAboveNoise = mom > volThreshold;
+        const isInflectionBounce = (rsi < 45 && shortMom > 0);
+        let scoreMom = isAboveNoise ? mom : (isInflectionBounce ? shortMom : 0);
+        if (scoreMom > 0) {
+          if (rsi < 45 && !isAboveNoise) scoreMom *= 1.5;
+          if (rsi > 75) scoreMom *= 0.5;
+        }
+        const sortMetric = isHighRisk ? scoreMom : (vol > 0.001 ? scoreMom / vol : scoreMom);
+        if (scoreMom > 0 && sortMetric > 0) {
+          candidates.push({ plan: item.plan, sortMetric });
+        }
+      }
+      candidates.sort((a, b) => b.sortMetric - a.sortMetric);
+    } else {
+      const LOOKBACK = isHighRisk ? 42 : 63;
+      const riskOnThreshold = isHighRisk ? 0.005 : 0.05;
+      for (const item of precompEligible) {
+        if (item.plan.name === safePlan.name) continue;
+        const vol = item.volAt[endIdx];
+        const slice = item.nav.slice(Math.max(0, endIdx - 140), endIdx + 1);
+        const mom = safeMomentum(slice, LOOKBACK);
+        if (mom === null) continue;
+        const rsi = item.rsiAt[endIdx];
+        let adjustedMom = mom;
+        if (rsi > 70 && adjustedMom > 0 && !isHighRisk) {
+          const penalty = rsi > 80 ? 0.30 : 0.15;
+          adjustedMom *= (1 - penalty);
+        }
+        const trendSharpe = vol > 0 ? (adjustedMom / vol) : 0;
+        const metric = isHighRisk ? adjustedMom : trendSharpe;
+        if (metric > 0) {
+          candidates.push({ plan: item.plan, sortMetric: metric });
+        }
+      }
+      candidates.sort((a, b) => b.sortMetric - a.sortMetric);
+      if (!candidates[0] || candidates[0].sortMetric <= riskOnThreshold) {
+        return new Map([[safePlan.name, 1.0]]);
+      }
+    }
+
+    if (candidates.length === 0) {
+      return new Map([[safePlan.name, 1.0]]);
+    }
+
+    const topPositive = candidates.slice(0, 3);
+    const allocMap = new Map();
+    if (safeTarget > 0.001) {
+      allocMap.set(safePlan.name, { plan: safePlan, weight: safeTarget, priority: -1 });
+    }
+    const sumSq = topPositive.reduce((a, b) => a + b.sortMetric * b.sortMetric, 0);
+    for (const c of topPositive) {
+      const satW = equityTarget * ((c.sortMetric * c.sortMetric) / sumSq);
+      if (allocMap.has(c.plan.name)) {
+        allocMap.get(c.plan.name).weight += satW;
+        allocMap.get(c.plan.name).priority = c.sortMetric;
+      } else {
+        allocMap.set(c.plan.name, { plan: c.plan, weight: satW, priority: c.sortMetric });
+      }
+    }
+
+    const rounded = roundAndCapWeights(
+      Array.from(allocMap.values()),
+      { maxGold: 0.25, step: 0.05, fallbackPlan: safePlan }
+    );
+    const result = new Map();
+    for (const r of rounded) result.set(r.plan.name, r.weight);
+    return result;
+  }
+
+  function runStrategyBacktest(style, age, riskTolerance, opts = {}) {
+    if (style !== 'tactical' && style !== 'sniper') return null;
+    if (!allData || !planMetrics || planMetrics.length === 0) return null;
+
+    const lagDays = opts.lagDays ?? 2;
+    const maxSwapsPerYear = opts.maxSwapsPerYear ?? 12;
+    const checkInterval = opts.checkInterval ?? (style === 'sniper' ? 10 : 21);
+    const minTurnover = opts.minTurnover ?? 0.10;
+    const dates = allData.fullDates || allData.dates || [];
+
+    const eligible = planMetrics.filter(m => m.isMixable && !m.isDiscontinued && m.nav && m.nav.length > 70);
+    if (eligible.length < 2) return null;
+    const safePlan = eligible.find(p => p.name.includes('ระยะสั้น'))
+      || eligible.find(p => p.name.includes('ตราสารหนี้'))
+      || [...eligible].sort((a, b) => a.vol - b.vol)[0];
+
+    const totalLen = Math.min(...eligible.map(m => m.nav.length), dates.length);
+    let earliestReady = 0;
+    for (const p of eligible) {
+      let valid = 0;
+      let idx = -1;
+      for (let t = 0; t < totalLen; t++) {
+        if (p.nav[t] !== null && p.nav[t] !== undefined && p.nav[t] > 0) {
+          valid++;
+          if (valid >= 65) { idx = t; break; }
+        }
+      }
+      if (idx === -1) return null;
+      if (idx > earliestReady) earliestReady = idx;
+    }
+
+    const simStart = Math.max(earliestReady, totalLen - 1260);
+    const simEnd = totalLen - 1;
+    if (simEnd - simStart < 40) return null;
+
+    const precompEligible = eligible.map(buildPrecomputedSeriesForBacktest);
+    const planByName = new Map(planMetrics.map(m => [m.name, m]));
+
+    // Helper for daily simple return of a weight map at day t
+    // Reads lastValid (strictly <= t - 1) without mutating it; caller advances all plans after stepping.
+    const stepPortfolio = (wMap, lastValid, t) => {
+      let activeW = 0;
+      let dailyRet = 0;
+      for (const [name, w] of wMap.entries()) {
+        if (w <= 0) continue;
+        const p = planByName.get(name);
+        if (!p || !p.nav) continue;
+        const curr = p.nav[t];
+        const prev = lastValid.get(name);
+        if (curr !== null && curr !== undefined && curr > 0 && prev !== undefined && prev !== null && prev > 0) {
+          activeW += w;
+          dailyRet += w * (curr / prev - 1);
+        }
+      }
+      return activeW > 0 ? (dailyRet / activeW) : 0;
+    };
+
+    const advanceAllLastValid = (lastValid, t) => {
+      for (const p of planMetrics) {
+        if (p.nav && t < p.nav.length) {
+          const v = p.nav[t];
+          if (v !== null && v !== undefined && v > 0) {
+            lastValid.set(p.name, v);
+          }
+        }
+      }
+    };
+
+    const seedLastValid = (t0) => {
+      const m = new Map();
+      for (const p of planMetrics) {
+        if (p.nav && t0 < p.nav.length && p.nav[t0] > 0) {
+          m.set(p.name, p.nav[t0]);
+        }
+      }
+      return m;
+    };
+
+    const calcTurnover = (wA, wB) => {
+      const keys = new Set([...wA.keys(), ...wB.keys()]);
+      let diff = 0;
+      for (const k of keys) {
+        diff += Math.abs((wA.get(k) || 0) - (wB.get(k) || 0));
+      }
+      return 0.5 * diff;
+    };
+
+    // Benchmark: Strategic Buy & Hold over exact same window (0 swaps)
+    const benchRec = generateRecommendation(age, riskTolerance, 'strategic');
+    const benchWeights = new Map();
+    if (benchRec.type === 'mix' && benchRec.allocation) {
+      for (const a of benchRec.allocation) benchWeights.set(a.name, a.weight);
+    } else if (benchRec.plan) {
+      benchWeights.set(benchRec.plan.name, 1.0);
+    }
+
+    const lastValid = seedLastValid(simStart);
+
+    let currentWeights = computeTacticalWeightsAt(precompEligible, safePlan, simStart, age, riskTolerance, style);
+    let pendingSwap = null;
+    const swapsByYear = {};
+    let totalSwaps = 0;
+    let blockedSwaps = 0;
+
+    const btDates = [dates[simStart]];
+    const stratNav = [1.0];
+    const stratRets = [null];
+    const benchNav = [1.0];
+    const benchRets = [null];
+
+    for (let t = simStart + 1; t <= simEnd; t++) {
+      // 1. Compound 1-day return using holdings active at start of day t
+      const sr = stepPortfolio(currentWeights, lastValid, t);
+      const sf = Math.max(1e-6, 1 + sr);
+      stratNav.push(stratNav[stratNav.length - 1] * sf);
+      stratRets.push(Math.log(sf));
+
+      const br = stepPortfolio(benchWeights, lastValid, t);
+      const bf = Math.max(1e-6, 1 + br);
+      benchNav.push(benchNav[benchNav.length - 1] * bf);
+      benchRets.push(Math.log(bf));
+      btDates.push(dates[t]);
+
+      // Advance lastValid for EVERY plan (prevents stale multi-month jump on swap-in)
+      advanceAllLastValid(lastValid, t);
+
+      // 2. Apply pending swap once T+lagDays reached
+      if (pendingSwap && t >= pendingSwap.executeAt) {
+        currentWeights = pendingSwap.targetWeights;
+        pendingSwap = null;
+      }
+
+      // 3. Evaluate tactical/sniper signal on schedule (if no swap in flight)
+      if (!pendingSwap && ((t - simStart) % checkInterval === 0) && t + lagDays <= simEnd) {
+        const targetWeights = computeTacticalWeightsAt(precompEligible, safePlan, t, age, riskTolerance, style);
+        const turnover = calcTurnover(targetWeights, currentWeights);
+        if (turnover >= minTurnover) {
+          const yr = String(dates[t]).slice(0, 4);
+          const used = swapsByYear[yr] || 0;
+          if (used < maxSwapsPerYear) {
+            pendingSwap = { executeAt: t + lagDays, targetWeights };
+            swapsByYear[yr] = used + 1;
+            totalSwaps++;
+          } else {
+            blockedSwaps++;
+          }
+        }
+      }
+    }
+
+    const startDate = btDates[0];
+    const endDate = btDates[btDates.length - 1];
+    const years = Math.max(1e-6, (new Date(endDate) - new Date(startDate)) / (365.25 * 24 * 3600000));
+
+    const stratCagr = calcCAGR(stratNav, btDates);
+    const stratVol = calcVolatility(stratRets);
+    const benchCagr = calcCAGR(benchNav, btDates);
+    const benchVol = calcVolatility(benchRets);
+
+    const strategy = {
+      label: style === 'sniper' ? 'Sniper (T+2)' : 'Tactical (T+2)',
+      cagr: stratCagr,
+      totalReturn: stratNav[stratNav.length - 1] - 1,
+      vol: stratVol,
+      mdd: calcMaxDrawdown(stratNav),
+      sharpe: calcSharpe(stratCagr, stratVol),
+      nav: stratNav
+    };
+
+    const benchmark = {
+      label: benchRec.type === 'mix' ? 'Buy & Hold (แผนผสม)' : `Buy & Hold (${benchRec.label})`,
+      cagr: benchCagr,
+      totalReturn: benchNav[benchNav.length - 1] - 1,
+      vol: benchVol,
+      mdd: calcMaxDrawdown(benchNav),
+      sharpe: calcSharpe(benchCagr, benchVol),
+      nav: benchNav
+    };
+
+    return {
+      style,
+      dates: btDates,
+      strategy,
+      benchmark,
+      meta: {
+        startDate,
+        endDate,
+        years,
+        lagDays,
+        maxSwapsPerYear,
+        totalSwaps,
+        avgSwapsPerYear: totalSwaps / years,
+        blockedSwaps,
+        swapsByYear,
+        alphaCagr: stratCagr - benchCagr
+      }
+    };
+  }
+
+  function renderBacktest(btResult) {
+    const section = document.getElementById('backtestSection');
+    if (!section) return;
+    if (!btResult) {
+      section.style.display = 'none';
+      return;
+    }
+    section.style.display = 'block';
+
+    const { strategy: s, benchmark: b, meta } = btResult;
+    const badgeEl = document.getElementById('btMetaBadge');
+    if (badgeEl) {
+      badgeEl.innerText = `${meta.years.toFixed(1)} ปี · T+${meta.lagDays} · ≤${meta.maxSwapsPerYear}/ปี`;
+    }
+
+    const tbl = document.getElementById('btCompareTable');
+    if (tbl) {
+      const cClass = v => v >= 0 ? 'positive' : 'negative';
+      tbl.innerHTML = `
+        <thead>
+          <tr>
+            <th>กลยุทธ์</th>
+            <th>CAGR</th>
+            <th>สะสม</th>
+            <th>MDD</th>
+            <th>Sharpe</th>
+            <th>สับ/ปี</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="plan-dot" style="background:var(--green)"></span>${escapeHtml(s.label)}</td>
+            <td class="${cClass(s.cagr)}">${(s.cagr * 100).toFixed(2)}%</td>
+            <td class="${cClass(s.totalReturn)}">${(s.totalReturn * 100).toFixed(1)}%</td>
+            <td class="negative">${(s.mdd * 100).toFixed(2)}%</td>
+            <td>${s.sharpe.toFixed(2)}</td>
+            <td>${meta.avgSwapsPerYear.toFixed(1)}</td>
+          </tr>
+          <tr>
+            <td><span class="plan-dot" style="background:var(--cyan)"></span>${escapeHtml(b.label)}</td>
+            <td class="${cClass(b.cagr)}">${(b.cagr * 100).toFixed(2)}%</td>
+            <td class="${cClass(b.totalReturn)}">${(b.totalReturn * 100).toFixed(1)}%</td>
+            <td class="negative">${(b.mdd * 100).toFixed(2)}%</td>
+            <td>${b.sharpe.toFixed(2)}</td>
+            <td>0.0</td>
+          </tr>
+        </tbody>
+      `;
+    }
+
+    const insightEl = document.getElementById('btInsight');
+    if (insightEl) {
+      const alphaPct = (meta.alphaCagr * 100).toFixed(2);
+      const cmp = meta.alphaCagr >= 0
+        ? `<b style="color:var(--green)">ชนะ Buy &amp; Hold +${alphaPct}%/ปี</b>`
+        : `<b style="color:var(--red)">แพ้ Buy &amp; Hold ${alphaPct}%/ปี</b>`;
+      const blockedTxt = meta.blockedSwaps > 0
+        ? ` · <span style="color:var(--yellow)">ติดเพดาน 12 ครั้ง/ปี ${meta.blockedSwaps} ครั้ง</span>`
+        : '';
+      insightEl.innerHTML = `ช่วง <b>${escapeHtml(meta.startDate)}</b> – <b>${escapeHtml(meta.endDate)}</b>: ${cmp} (สับเปลี่ยนรวม ${meta.totalSwaps} ครั้ง${blockedTxt})`;
+    }
+
+    const canvas = document.getElementById('btChart');
+    if (!canvas || !canvas.getContext) return;
+    const parent = canvas.parentElement;
+    const W = (parent && parent.clientWidth) ? parent.clientWidth : 400;
+    const H = 150;
+    canvas.width = W * 2;
+    canvas.height = H * 2;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    const ctx = canvas.getContext('2d');
+    ctx.scale(2, 2);
+    ctx.clearRect(0, 0, W, H);
+
+    const allVals = [...s.nav, ...b.nav];
+    const minV = Math.min(...allVals);
+    const maxV = Math.max(...allVals);
+    const range = (maxV - minV) > 1e-6 ? (maxV - minV) : 1;
+    const padL = 42, padR = 12, padT = 16, padB = 22;
+    const cw = W - padL - padR;
+    const ch = H - padT - padB;
+    const xS = i => padL + (s.nav.length > 1 ? (i / (s.nav.length - 1)) : 0) * cw;
+    const yS = v => padT + ch - ((v - minV) / range) * ch;
+
+    // Gridlines
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.fillStyle = '#64748b';
+    ctx.font = '9px Outfit';
+    ctx.textAlign = 'right';
+    for (let k = 0; k <= 2; k++) {
+      const val = minV + range * (k / 2);
+      const y = yS(val);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+      ctx.fillText(((val - 1) * 100).toFixed(0) + '%', padL - 5, y + 3);
+    }
+
+    // Benchmark dashed line
+    ctx.beginPath();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#06b6d4';
+    ctx.lineWidth = 1.6;
+    b.nav.forEach((v, i) => i === 0 ? ctx.moveTo(xS(i), yS(v)) : ctx.lineTo(xS(i), yS(v)));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Strategy solid line
+    ctx.beginPath();
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 2;
+    s.nav.forEach((v, i) => i === 0 ? ctx.moveTo(xS(i), yS(v)) : ctx.lineTo(xS(i), yS(v)));
+    ctx.stroke();
+
+    // Legend
+    ctx.font = '9px Prompt, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#10b981';
+    ctx.fillText('● ' + s.label, padL + 4, 11);
+    ctx.fillStyle = '#06b6d4';
+    ctx.fillText('--- Buy & Hold', padL + 100, 11);
+
+    // Date ends
+    ctx.fillStyle = '#64748b';
+    ctx.font = '9px Outfit';
+    ctx.fillText(meta.startDate.slice(0, 7), padL, H - 6);
+    ctx.textAlign = 'right';
+    ctx.fillText(meta.endDate.slice(0, 7), W - padR, H - 6);
+  }
+
+  function buildRoboContextSummary() {
+    if (!analysisResult || !currentAnalysisMeta) return '';
+    const { age, risk, style } = currentAnalysisMeta;
+    const styleName = style === 'sniper' ? 'Sniper' : (style === 'tactical' ? 'Tactical' : 'Buy & Hold');
+    const m = analysisResult.type === 'mix' ? analysisResult.metrics : analysisResult.plan;
+    const lines = [
+      `อายุ: ${age} ปี | ความเสี่ยง MDD≤${risk}% | สไตล์: ${styleName}`,
+      `แผนที่แนะนำ: ${analysisResult.label}`
+    ];
+    if (analysisResult.type === 'mix' && analysisResult.allocation) {
+      const allocTxt = analysisResult.allocation
+        .slice(0, 5)
+        .map(a => `${a.name} ${(a.weight * 100).toFixed(0)}%`)
+        .join(', ');
+      lines.push(`สัดส่วน: ${allocTxt}`);
+    }
+    if (m) {
+      lines.push(`สถิติแผน: CAGR ${(m.cagr * 100).toFixed(2)}%, MDD ${(m.mdd * 100).toFixed(2)}%, Sharpe ${m.sharpe.toFixed(2)}`);
+    }
+    if (currentMcResult && currentMcResult.p50 && currentMcResult.p50.length > 0) {
+      const lastIdx = currentMcResult.p50.length - 1;
+      const inflFactor = currentAnalysisMeta.adjustInflation ? Math.pow(1.03, lastIdx) : 1;
+      const p50 = currentMcResult.p50[lastIdx] / inflFactor;
+      const p10 = currentMcResult.p10[lastIdx] / inflFactor;
+      const unit = currentAnalysisMeta.adjustInflation ? 'บาท (Real)' : 'บาท';
+      lines.push(`Monte Carlo อายุ 60: P50 ${fmtM(p50)} ${unit}, P10 ${fmtM(p10)} ${unit}, ชนะเงินเฟ้อ ${(currentMcResult.successRate * 100).toFixed(1)}%`);
+    }
+    if (currentBacktestResult && currentBacktestResult.meta) {
+      const bt = currentBacktestResult;
+      lines.push(`Backtest (${bt.meta.years.toFixed(1)}y, T+${bt.meta.lagDays}, ≤${bt.meta.maxSwapsPerYear}/ปี): ${bt.strategy.label} ${(bt.strategy.cagr * 100).toFixed(2)}% vs B&H ${(bt.benchmark.cagr * 100).toFixed(2)}% (สับเฉลี่ย ${bt.meta.avgSwapsPerYear.toFixed(1)} ครั้ง/ปี)`);
+    }
+    return lines.join('\n').slice(0, 1200);
+  }
   
   function switchMainTab(tabId) {
     document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
@@ -2210,6 +2741,9 @@
       const adjustInflation = document.getElementById('adjustInflation')?.checked ?? false;
       renderMonteCarlo(currentMcResult, currentAge, adjustInflation, 0.03);
     }
+    if (tabId === 'recommend' && currentBacktestResult) {
+      renderBacktest(currentBacktestResult);
+    }
   }
   
   window.addEventListener('resize', () => {
@@ -2217,6 +2751,10 @@
     if (mcTab && mcTab.classList.contains('active') && currentMcResult) {
       const adjustInflation = document.getElementById('adjustInflation')?.checked ?? false;
       renderMonteCarlo(currentMcResult, currentAge, adjustInflation, 0.03);
+    }
+    const recTab = document.getElementById('tab-recommend');
+    if (recTab && recTab.classList.contains('active') && currentBacktestResult) {
+      renderBacktest(currentBacktestResult);
     }
   });
   
@@ -2638,6 +3176,13 @@
       const inflationRate = 0.03;
       currentMcResult = mcResult;
       currentAge = age;
+      currentBacktestResult = (style === 'tactical' || style === 'sniper')
+        ? runStrategyBacktest(style, age, risk)
+        : null;
+      currentAnalysisMeta = { age, risk, style, balance, salary, adjustInflation };
+      const ctxBadge = document.getElementById('ai-ctx-badge');
+      if (ctxBadge) ctxBadge.style.display = 'inline-block';
+      renderBacktest(currentBacktestResult);
       renderMonteCarlo(mcResult, age, adjustInflation, inflationRate);
       renderHeatmap();
       renderTactical();
@@ -2729,6 +3274,8 @@
           sendBtn.disabled = false;
         };
 
+        const roboContext = buildRoboContextSummary();
+
         if (typeof google !== 'undefined' && google.script) {
             google.script.run
               .withSuccessHandler(function(response) {
@@ -2742,7 +3289,7 @@
                   appendMessage('ai', '❌ เกิดข้อผิดพลาด: ' + error.message);
                   finish();
               })
-              .fetchAiResponse(text, historyPayload);
+              .fetchAiResponse(text, historyPayload, roboContext);
             return;
         }
 
@@ -2757,7 +3304,7 @@
         const sendPost = () => fetch(GAS_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'ai_chat', message: text, history: historyPayload, deviceId: getDeviceId() })
+            body: JSON.stringify({ action: 'ai_chat', message: text, history: historyPayload, roboContext, deviceId: getDeviceId() })
         }).then(res => res.json());
 
         try {
@@ -2806,7 +3353,7 @@
 
   <div id="ai-chat-window" class="chat-window hidden">
     <div class="chat-header">
-      <span>🤖 GPF Robo-Advisor</span>
+      <span>🤖 GPF Robo-Advisor <span id="ai-ctx-badge" style="display:none;font-size:.65rem;background:rgba(16,185,129,0.22);color:#a7f3d0;padding:2px 7px;border-radius:10px;font-weight:500;margin-left:6px">🔗 เชื่อมผล Robo</span></span>
       <button id="ai-close-btn" class="close-btn">✖</button>
     </div>
     <div id="ai-chat-messages" class="chat-messages">
