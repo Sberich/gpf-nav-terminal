@@ -1,0 +1,300 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+const htmlPath = path.join(rootDir, 'public', 'gpfrobo', 'index.html');
+const swPath = path.join(rootDir, 'public', 'gpfrobo', 'sw.js');
+const chartPath = path.join(rootDir, 'public', 'data', 'nav_chart.json');
+
+const html = fs.readFileSync(htmlPath, 'utf8');
+const sw = fs.readFileSync(swPath, 'utf8');
+const chartData = JSON.parse(fs.readFileSync(chartPath, 'utf8'));
+
+const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+assert.ok(scriptMatch, 'Inline <script> not found in public/gpfrobo/index.html');
+const scriptSrc = scriptMatch[1];
+
+function createDomStub() {
+  const elements = new Map();
+  const makeEl = (id = '') => ({
+    id,
+    value: id === 'isPre1997' ? 'no' : (id === 'startServiceAge' ? '29' : (id === 'riskTolerance' ? '20' : '')),
+    checked: false,
+    innerHTML: '',
+    innerText: '',
+    placeholder: '',
+    style: {},
+    disabled: false,
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    querySelector() { return makeEl(); },
+    addEventListener() {},
+    removeEventListener() {},
+    removeAttribute() {}
+  });
+  return {
+    elements,
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, makeEl(id));
+      return elements.get(id);
+    },
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
+    addEventListener() {},
+    body: { classList: { add() {}, remove() {} } }
+  };
+}
+
+function loadRoboContext() {
+  const dom = createDomStub();
+  const ctx = vm.createContext({
+    console: { log() {}, warn() {}, error() {} },
+    Math, Date, Array, Object, Number, String, Boolean, JSON, Map, Set, RegExp, Promise, Error,
+    isNaN, Number, parseFloat, parseInt, setTimeout, clearTimeout, encodeURIComponent,
+    document: dom,
+    window: { addEventListener() {}, location: {} },
+    navigator: {},
+    localStorage: {
+      _map: new Map(),
+      getItem(k) { return this._map.has(k) ? this._map.get(k) : null; },
+      setItem(k, v) { this._map.set(k, String(v)); }
+    },
+    GAS_URL: 'https://example.invalid/exec',
+    alert() { throw new Error('Blocking alert() should not be used'); }
+  });
+  vm.runInContext(scriptSrc, ctx, { filename: 'gpfrobo/index.html' });
+
+  const PLAN_COLORS = [
+    '#00BCD4', '#2196F3', '#E91E63', '#8BC34A', '#607D8B', '#FF9800',
+    '#009688', '#F44336', '#9C27B0', '#FF5722', '#FFC107', '#3F51B5',
+    '#FF6F00', '#4CAF50', '#FF6F00'
+  ];
+  ctx.__realData = {
+    dates: chartData.dates,
+    fullDates: chartData.dates,
+    plans: chartData.series.map((s, idx) => ({
+      key: s.name,
+      label: s.name,
+      color: PLAN_COLORS[idx % PLAN_COLORS.length],
+      data: s.data,
+      fullData: s.data
+    }))
+  };
+  vm.runInContext('allData = __realData; planMetrics = computeAllMetrics(__realData);', ctx);
+  return { ctx, dom };
+}
+
+let passed = 0;
+function test(name, fn) {
+  fn();
+  passed++;
+  console.log(`  ✅ ${name}`);
+}
+
+console.log('🧪 Running GPF Robo audit tests...');
+const { ctx, dom } = loadRoboContext();
+
+// Test 1: calcCorrelation invariants on real 15-plan dataset
+test('1. calcCorrelation is symmetric, unit-diagonal, strictly in [-1, 1]', () => {
+  const corr = vm.runInContext('correlationMatrix', ctx);
+  const n = corr.length;
+  assert.equal(n, chartData.series.length);
+  for (let i = 0; i < n; i++) {
+    assert.ok(Math.abs(corr[i][i] - 1) < 1e-12, `Diagonal [${i}][${i}] != 1`);
+    for (let j = 0; j < n; j++) {
+      assert.ok(Number.isFinite(corr[i][j]), `corr[${i}][${j}] is not finite`);
+      assert.ok(corr[i][j] >= -1 - 1e-12 && corr[i][j] <= 1 + 1e-12, `corr[${i}][${j}] = ${corr[i][j]} out of [-1, 1]`);
+      assert.ok(Math.abs(corr[i][j] - corr[j][i]) < 1e-12, `corr not symmetric at [${i}][${j}]`);
+    }
+  }
+});
+
+// Test 2: calcCovMatrix invariants (symmetric, diagonal = vol^2, Cauchy-Schwarz)
+test('2. calcCovMatrix is symmetric, diagonal matches vol^2, satisfies Cauchy-Schwarz', () => {
+  const { cov, metrics } = vm.runInContext('({ cov: covarianceMatrix, metrics: planMetrics })', ctx);
+  const n = cov.length;
+  assert.equal(n, metrics.length);
+  for (let i = 0; i < n; i++) {
+    const expectedVar = Math.pow(Math.max(metrics[i].vol, 0.001), 2);
+    assert.ok(Math.abs(cov[i][i] - expectedVar) < 1e-10, `cov[${i}][${i}] mismatch for ${metrics[i].name}`);
+    for (let j = 0; j < n; j++) {
+      assert.ok(Math.abs(cov[i][j] - cov[j][i]) < 1e-12, `cov not symmetric at [${i}][${j}]`);
+      const bound = Math.sqrt(cov[i][i] * cov[j][j]) + 1e-12;
+      assert.ok(Math.abs(cov[i][j]) <= bound, `Cauchy-Schwarz violated at [${i}][${j}]`);
+    }
+  }
+});
+
+// Test 3: Dynamic RF equals safe plan calcCAGR -> safe plan Sharpe ≈ 0, Sortino ≈ 0
+test('3. Dynamic RF matches safe plan CAGR (Sharpe ≈ 0, Sortino ≈ 0)', () => {
+  const res = vm.runInContext(`(() => {
+    const safe = planMetrics.find(p => p.name.includes('ระยะสั้น') || p.name.includes('เงินฝาก'));
+    return { rf: RF, cagr: safe.cagr, sharpe: safe.sharpe, sortino: safe.sortino };
+  })()`, ctx);
+  assert.ok(Math.abs(res.rf - res.cagr) < 1e-12, `RF (${res.rf}) != safe CAGR (${res.cagr})`);
+  assert.ok(Math.abs(res.sharpe) < 1e-9, `Safe Sharpe expected ~0, got ${res.sharpe}`);
+  assert.ok(Math.abs(res.sortino) < 1e-9, `Safe Sortino expected ~0, got ${res.sortino}`);
+});
+
+// Test 4: Discontinuity & stale plan guard on แผนเกษียณสบายใจ 2569
+test('4. Discontinued/reset plan 2569 is flagged, cleaned, and excluded from recommendations', () => {
+  const p2569 = vm.runInContext(`planMetrics.find(p => p.name.includes('2569'))`, ctx);
+  assert.ok(p2569, '2569 plan not found');
+  assert.equal(p2569.isDiscontinued, true, '2569 should be marked isDiscontinued');
+  assert.ok(Math.abs(p2569.sharpe) < 10, `2569 Sharpe should be sane (<10), got ${p2569.sharpe}`);
+  assert.ok(p2569.mdd > -0.10, `2569 MDD should be cleaned (>-10%), got ${p2569.mdd}`);
+  assert.equal(p2569.isEstimatedCAGR, true, '2569 post-reset segment < 2Y should be estimated');
+});
+
+// Test 5: Strategic Mode structural equity suitability
+test('5. Strategic Mode blocks แผนเชิงรุก 75 for risk=10 (age 38) and age=58 (risk=50)', () => {
+  const r10 = vm.runInContext(`generateRecommendation(38, 10, 'strategic')`, ctx);
+  const r58 = vm.runInContext(`generateRecommendation(58, 50, 'strategic')`, ctx);
+  assert.notEqual(r10.label, 'แผนเชิงรุก 75', 'risk=10 age 38 must not get แผนเชิงรุก 75');
+  assert.notEqual(r58.label, 'แผนเชิงรุก 75', 'age=58 must not get แผนเชิงรุก 75');
+  if (r10.type === 'mix') {
+    assert.ok(!r10.allocation.some(a => a.name.includes('2569')), 'Must not include discontinued 2569');
+  }
+  if (r58.type === 'mix') {
+    assert.ok(!r58.allocation.some(a => a.name.includes('2569')), 'Must not include discontinued 2569');
+  }
+});
+
+// Test 6: Weight conservation across all styles, risks, ages + Gold-only Sniper risk=50 edge case
+test('6. All recommendations sum to 100%, 5% steps, Gold <= 25% (incl. Gold-only Sniper risk=50)', () => {
+  const checks = vm.runInContext(`(() => {
+    const out = [];
+    for (const age of [25, 38, 55, 58, 59]) {
+      for (const risk of [5, 10, 20, 35, 50]) {
+        for (const style of ['strategic', 'tactical', 'sniper']) {
+          const rec = generateRecommendation(age, risk, style);
+          if (rec.type === 'mix') {
+            const sum = rec.allocation.reduce((a, b) => a + b.weight, 0);
+            const gold = rec.allocation.find(a => a.name === 'แผนทองคำ');
+            const stepsOk = rec.allocation.every(a => Math.abs((a.weight * 20) - Math.round(a.weight * 20)) < 1e-6);
+            out.push({ age, risk, style, sum, goldW: gold ? gold.weight : 0, stepsOk, has2569: rec.allocation.some(a => a.name.includes('2569')) });
+          } else {
+            out.push({ age, risk, style, sum: 1, goldW: rec.label === 'แผนทองคำ' ? 1 : 0, stepsOk: true, has2569: rec.label.includes('2569') });
+          }
+        }
+      }
+    }
+    return out;
+  })()`, ctx);
+  for (const c of checks) {
+    assert.ok(Math.abs(c.sum - 1.0) < 1e-6, `Sum != 1 for age=${c.age} risk=${c.risk} style=${c.style}: ${c.sum}`);
+    assert.ok(c.goldW <= 0.25 + 1e-9, `Gold > 25% for age=${c.age} risk=${c.risk} style=${c.style}: ${c.goldW}`);
+    assert.equal(c.stepsOk, true, `Non-5% step for age=${c.age} risk=${c.risk} style=${c.style}`);
+    assert.equal(c.has2569, false, `Discontinued 2569 leaked for age=${c.age} risk=${c.risk} style=${c.style}`);
+  }
+
+  // Synthetic Gold-only Sniper risk=50 edge case
+  const goldOnly = vm.runInContext(`(() => {
+    const savedMetrics = planMetrics;
+    const savedCov = covarianceMatrix;
+    const safeNav = Array.from({length: 120}, (_, i) => 10 * Math.pow(1.00005, i));
+    const goldNav = Array.from({length: 120}, (_, i) => 10 * Math.pow(1.004, i));
+    const badNav = Array.from({length: 120}, (_, i) => 10 * Math.pow(0.998, i));
+    planMetrics = [
+      { name: 'แผนเงินฝากและตราสารหนี้ระยะสั้น', color: '#888', cagr: 0.015, vol: 0.005, mdd: -0.001, cvar: -0.0002, sharpe: 0, sortino: 0, score: 50, isMixable: true, isLock100: false, isDiscontinued: false, nav: safeNav, returns: calcLogReturns(safeNav) },
+      { name: 'แผนทองคำ', color: '#f59e0b', cagr: 0.15, vol: 0.15, mdd: -0.10, cvar: -0.02, sharpe: 0.9, sortino: 1.2, score: 80, isMixable: true, isLock100: false, isDiscontinued: false, nav: goldNav, returns: calcLogReturns(goldNav) },
+      { name: 'แผนหุ้นไทย', color: '#3b82f6', cagr: -0.05, vol: 0.16, mdd: -0.25, cvar: -0.03, sharpe: -0.4, sortino: -0.5, score: 20, isMixable: true, isLock100: false, isDiscontinued: false, nav: badNav, returns: calcLogReturns(badNav) }
+    ];
+    covarianceMatrix = calcCovMatrix(planMetrics.map(p => p.returns));
+    const rec = generateSniperRecommendation(25, 50);
+    planMetrics = savedMetrics;
+    covarianceMatrix = savedCov;
+    return rec;
+  })()`, ctx);
+  assert.equal(goldOnly.type, 'mix');
+  const gSum = goldOnly.allocation.reduce((a, b) => a + b.weight, 0);
+  const gGold = goldOnly.allocation.find(a => a.name === 'แผนทองคำ')?.weight || 0;
+  assert.ok(Math.abs(gSum - 1.0) < 1e-6, `Gold-only Sniper sum should be 1.0, got ${gSum}`);
+  assert.ok(gGold <= 0.25 + 1e-9, `Gold-only Sniper gold weight should be <= 0.25, got ${gGold}`);
+});
+
+// Test 7: generateThreeModels invariants
+test('7. generateThreeModels sums to 100%, 5% steps, Gold <= 25%', () => {
+  const mods = vm.runInContext('generateThreeModels(20)', ctx);
+  assert.equal(mods.length, 3);
+  for (const mod of mods) {
+    const sum = mod.allocation.reduce((a, b) => a + b.weight, 0);
+    const gold = mod.allocation.find(a => a.name === 'แผนทองคำ')?.weight || 0;
+    const stepsOk = mod.allocation.every(a => Math.abs((a.weight * 20) - Math.round(a.weight * 20)) < 1e-6);
+    assert.ok(Math.abs(sum - 1.0) < 1e-6, `Model ${mod.name} sum != 1: ${sum}`);
+    assert.ok(gold <= 0.25 + 1e-9, `Model ${mod.name} gold > 25%: ${gold}`);
+    assert.equal(stepsOk, true, `Model ${mod.name} not in 5% steps`);
+  }
+});
+
+// Test 8: buildBlendedNav starts at t=0 and matches exact daily simple-return compounding
+test('8. buildBlendedNav starts at t=0 and matches exact simple-return compounding', () => {
+  const res = vm.runInContext(`(() => {
+    const p1 = { nav: [100, 110, 99, 100, 105, 110, 115, 120, 125, 130] };
+    const p2 = { nav: [100, 90, 99, 100, 102, 104, 106, 108, 110, 112] };
+    return buildBlendedNav([0.5, 0.5], [p1, p2]);
+  })()`, ctx);
+  // Day 1: p1 = +10%, p2 = -10% -> simple blended = 0% -> NAV stays 1.0!
+  assert.ok(Math.abs(res.nav[1] - 1.0) < 1e-12, `Expected NAV[1] = 1.0 with simple returns, got ${res.nav[1]}`);
+  // Day 2: p1 = -10%, p2 = +10% -> simple blended = 0% -> NAV stays 1.0!
+  assert.ok(Math.abs(res.nav[2] - 1.0) < 1e-12, `Expected NAV[2] = 1.0 with simple returns, got ${res.nav[2]}`);
+  // Day 3: p1 = +1/99, p2 = +1/99 -> blended = 1/99 -> NAV[3] = 100/99
+  assert.ok(Math.abs(res.nav[3] - (100 / 99)) < 1e-12, `Expected NAV[3] = 100/99, got ${res.nav[3]}`);
+});
+
+// Test 9: monteCarloSim deterministic, handles negative mu without NaN, mid-year hurdle
+test('9. monteCarloSim is deterministic, safe on negative mu, and uses mid-year inflation hurdle', () => {
+  const { mc1, mc2, mcNeg } = vm.runInContext(`({
+    mc1: monteCarloSim(100000, 30000, 0.12, 0.05, 10, 0.05, 0.08, 200, 40, 0.6, 1.0, 0.85, false),
+    mc2: monteCarloSim(100000, 30000, 0.12, 0.05, 10, 0.05, 0.08, 200, 40, 0.6, 1.0, 0.85, false),
+    mcNeg: monteCarloSim(100000, 30000, 0.12, 0.05, 5, -1.5, 0.05, 100, 50, 0.3, 1.0, 0.85, true)
+  })`, ctx);
+  assert.equal(mc1.p50[10], mc2.p50[10], 'Monte Carlo must be deterministic with fixed seed');
+  assert.ok(Number.isFinite(mcNeg.p50[5]) && mcNeg.p50[5] > 0, 'Negative mu must not produce NaN');
+  // Expected mid-year hurdle for y=0..9 with salary 30000*12=360000, rate=0.15, growth=0.05
+  let expectedTarget = 100000 * Math.pow(1.03, 10);
+  let curS = 30000 * 12;
+  for (let y = 0; y < 10; y++) {
+    expectedTarget += curS * 0.15 * Math.pow(1.03, Math.max(0, 10 - y - 0.5));
+    curS *= 1.05;
+  }
+  assert.ok(Math.abs(mc1.targetBalance - expectedTarget) < 1e-6, 'Mid-year inflation hurdle mismatch');
+});
+
+// Test 10: renderTactical excludes low-vol & discontinued plans from buy/sell counts
+test('10. renderTactical excludes low-vol and discontinued plans from signal counts', () => {
+  vm.runInContext(`(() => {
+    const saved = planMetrics;
+    planMetrics = [
+      { name: 'แผนเงินฝาก', color: '#888', vol: 0.005, rsi: 95, ret1M: 0.001, ret3M: 0.003, macd: { hist: 0.0001, histArray: [0, 0.0001], isUnreliable: false }, isDiscontinued: false },
+      { name: 'แผนค้าง', color: '#777', vol: 0.15, rsi: 20, ret1M: -0.05, ret3M: -0.10, macd: { hist: -0.1, histArray: [0, -0.1], isUnreliable: false }, isDiscontinued: true },
+      { name: 'แผนหุ้นปกติ', color: '#0f0', vol: 0.15, rsi: 25, ret1M: -0.03, ret3M: -0.04, macd: { hist: 0.05, histArray: [-0.01, 0.05], isUnreliable: false }, isDiscontinued: false }
+    ];
+    renderTactical();
+    planMetrics = saved;
+  })()`, ctx);
+  const summaryHtml = dom.getElementById('tacticalSummary').innerHTML;
+  const gridHtml = dom.getElementById('tacticalGrid').innerHTML;
+  assert.ok(!gridHtml.includes('แผนค้าง'), 'Discontinued plan must not render in tacticalGrid');
+  assert.ok(summaryHtml.includes('สัญญาณซื้อ (Oversold)<br>\n            <b style="color:var(--green);font-size:1.1rem">1</b>'), 'Expected exactly 1 buy signal (excluding discontinued plan)');
+  assert.ok(summaryHtml.includes('สัญญาณขาย (Overbought)<br>\n            <b style="color:var(--red);font-size:1.1rem">0</b>'), 'Expected 0 sell signals (excluding low-vol deposit plan with RSI 95)');
+});
+
+// Test 11: Static security & SW hygiene checks
+test('11. Static security, AI chat history role, and SW hygiene checks', () => {
+  assert.ok(!html.includes('AKfycbzlJ'), 'Stale hardcoded GAS URL must be removed');
+  assert.ok(html.includes("actionParam = allData ? 'port_only' : 'data'"), 'Dual-Speed action=port_only must be used');
+  assert.ok(html.includes("role: 'ai'"), "AI Chat must push role: 'ai' to match GAS backend");
+  assert.ok(!html.includes("role: 'model'"), "AI Chat must not push role: 'model' (mismatch with GAS)");
+  assert.ok(html.includes('function escapeHtml('), 'Hoisted escapeHtml helper must exist');
+  assert.ok(html.includes('function safeGetStorage(') && html.includes('function safeSetStorage('), 'safeGetStorage/safeSetStorage helpers must exist');
+  assert.ok(html.includes('id="unlockPortBtn"'), 'unlockPortBtn must exist for optional PIN unlock');
+  assert.ok(sw.includes("gpf-robo-cache-v4"), 'SW cache name must be bumped to gpf-robo-cache-v4');
+  assert.ok(!sw.includes('apexcharts'), 'Unused apexcharts must be removed from robo sw.js');
+  assert.ok(!sw.includes('Sarabun'), 'Unused Sarabun font must be removed from robo sw.js');
+});
+
+console.log(`\n🎉 All ${passed} GPF Robo tests passed!\n`);

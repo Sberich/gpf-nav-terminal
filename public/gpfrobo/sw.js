@@ -1,11 +1,10 @@
-const CACHE_NAME = 'gpf-robo-cache-v3';
+const CACHE_NAME = 'gpf-robo-cache-v4';
 const URLS_TO_CACHE = [
   './',
   './manifest.json',
   './favicon.png',
-  '../config.js',
-  'https://cdn.jsdelivr.net/npm/apexcharts@3.46.0/dist/apexcharts.min.js',
-  'https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap'
+  './favicon.svg',
+  '../config.js'
 ];
 
 self.addEventListener('install', event => {
@@ -46,13 +45,20 @@ self.addEventListener('fetch', event => {
     fetch(event.request)
       .then(response => {
         if (response && (response.status === 200 || response.type === 'opaque')) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+          const isNavChart = url.pathname.endsWith('/nav_chart.json');
+          const hasTimestampParam = url.searchParams.has('t');
+          if (!hasTimestampParam || isNavChart) {
+            const clone = response.clone();
+            const cacheKey = isNavChart ? url.origin + url.pathname : event.request;
+            caches.open(CACHE_NAME).then(cache => cache.put(cacheKey, clone));
+          }
         }
         return response;
       })
       .catch(() => {
-        return caches.match(event.request).then(cached => {
+        const isNavChart = url.pathname.endsWith('/nav_chart.json');
+        const lookupKey = isNavChart ? url.origin + url.pathname : event.request;
+        return caches.match(lookupKey).then(cached => {
           if (cached) return cached;
           if (event.request.headers.get('accept')?.includes('text/html')) {
             return caches.match('./');

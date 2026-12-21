@@ -284,7 +284,7 @@
             
             <div class="grid-2-mobile" style="margin-bottom:1.5rem">
               <div class="form-group" style="margin-bottom:0">
-                <label><i class="fa-solid fa-coins"></i> ยอด กบข. (บาท)</label>
+                <label><i class="fa-solid fa-coins"></i> ยอด กบข. (บาท) <button type="button" id="unlockPortBtn" style="display:none;background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.35);color:var(--primary);font-size:.7rem;padding:1px 7px;border-radius:6px;cursor:pointer;margin-left:auto" onclick="unlockAndReloadPort()"><i class="fa-solid fa-lock"></i> เชื่อมต่อพอร์ต</button></label>
                 <input type="number" id="currentBalance" required min="0" placeholder="กำลังโหลด..." readonly>
               </div>
               <div class="form-group" style="margin-bottom:0">
@@ -346,16 +346,16 @@
               <label style="white-space:nowrap"><i class="fa-solid fa-temperature-half"></i> ระดับความเสี่ยงที่รับได้ (Max Drawdown)</label>
               <div class="custom-select-wrapper">
                 <div class="custom-select">
-                  <div class="custom-select-trigger"><span style="color:var(--muted)">เลือกระดับความเสี่ยง</span> <i class="fa-solid fa-chevron-down"></i></div>
+                  <div class="custom-select-trigger"><span style="color:#fff">🟡 ปานกลาง (รับขาดทุนได้ ≤ 20%)</span> <i class="fa-solid fa-chevron-down"></i></div>
                   <div class="custom-options">
                     <div class="custom-option" data-value="5">🟢 ต่ำมาก (รับขาดทุนได้ ≤ 5%)</div>
                     <div class="custom-option" data-value="10">🔵 ต่ำ (รับขาดทุนได้ ≤ 10%)</div>
-                    <div class="custom-option" data-value="20">🟡 ปานกลาง (รับขาดทุนได้ ≤ 20%)</div>
+                    <div class="custom-option selected" data-value="20">🟡 ปานกลาง (รับขาดทุนได้ ≤ 20%)</div>
                     <div class="custom-option" data-value="35">🟠 สูง (รับขาดทุนได้ ≤ 35%)</div>
                     <div class="custom-option" data-value="50">🔴 สูงมาก (รับขาดทุนได้ > 35% เน้นเติบโต)</div>
                   </div>
                 </div>
-                <input type="hidden" id="riskTolerance" required value="">
+                <input type="hidden" id="riskTolerance" required value="20">
               </div>
             </div>
             <button type="submit" class="btn btn-primary" style="margin-top:.5rem">
@@ -500,7 +500,7 @@
             </div>
           </div>
           <div id="irrDisclaimer" style="display:none;margin-top:.8rem;padding:.6rem .8rem;border-radius:8px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2);font-size:.75rem;color:var(--yellow);line-height:1.5">
-            <i class="fa-solid fa-triangle-exclamation"></i> <b>หมายเหตุ:</b> ตัวเลข Income Replacement Ratio = (ถอน 4% จากเงินก้อน กบข. + บำนาญรายเดือน) ÷ 70% ของเงินเดือนสุดท้าย สูตรบำนาญ: (เงินเดือนสุดท้าย × อายุราชการ) / 50 ไม่เกิน 70% ของเงินเดือนสุดท้าย
+            <i class="fa-solid fa-triangle-exclamation"></i> <b>หมายเหตุ:</b> ตัวเลข Income Replacement Ratio = (ถอน 4% จากเงินก้อน กบข. + บำนาญรายเดือน) ÷ 70% ของเงินเดือนสุดท้าย สูตรบำนาญ: (เงินเดือนเฉลี่ย 60 เดือนสุดท้าย × อายุราชการ) / 50 ไม่เกิน 70% ของเงินเดือนเฉลี่ย (อายุราชการต่ำกว่า 10 ปี รับบำเหน็จครั้งเดียว)
           </div>
         </div>
       </div>
@@ -570,6 +570,10 @@
       </div>
     </div>
 
+    <footer style="margin-top:1.5rem;padding:.9rem 1.2rem;border-radius:var(--radius-sm);background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);font-size:.75rem;color:var(--muted);line-height:1.6;text-align:center;">
+      <i class="fa-solid fa-circle-info" style="color:var(--cyan)"></i>
+      <b>ข้อจำกัดความรับผิดชอบ:</b> ผลลัพธ์และสัญญาณทั้งหมดเป็นการจำลองเชิงสถิติจากข้อมูล NAV ย้อนหลังเพื่อประกอบการศึกษาเท่านั้น <b>ไม่ใช่คำแนะนำการลงทุนอย่างเป็นทางการ</b> ผลการดำเนินงานในอดีตมิได้เป็นสิ่งยืนยันถึงผลการดำเนินงานในอนาคต โปรดพิจารณากฎเกณฑ์ กบข. (เช่น ระยะเวลา T+1~T+3 และสิทธิ์สับเปลี่ยน 12 ครั้ง/ปี) ก่อนตัดสินใจ
+    </footer>
   </div><!-- end container -->
 
   <!-- Minimal AI PIN Modal -->
@@ -678,7 +682,7 @@
         options.forEach(opt => opt.classList.remove('selected'));
         this.classList.add('selected');
         const span = trigger.querySelector('span');
-        span.innerText = this.innerText;
+        span.innerHTML = this.innerHTML;
         span.style.color = '#fff';
         hiddenInput.value = this.dataset.value;
         select.classList.remove('open');
@@ -693,9 +697,39 @@
     });
   });
   
+  window.__memStorage = window.__memStorage || {};
+  function safeGetStorage(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch (e) {
+      return Object.prototype.hasOwnProperty.call(window.__memStorage, key) ? window.__memStorage[key] : null;
+    }
+  }
+  function safeSetStorage(key, val) {
+    try {
+      localStorage.setItem(key, val);
+    } catch (e) {
+      window.__memStorage[key] = String(val);
+    }
+  }
+  function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>'"]/g,
+      tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+    );
+  }
+  function safeColor(c) {
+    const s = String(c ?? '').trim();
+    if (/^#[0-9a-fA-F]{3,8}$/.test(s) || /^var\(--[a-zA-Z0-9-]+\)$/.test(s) || /^rgba?\([0-9.,\s]+\)$/.test(s)) {
+      return s;
+    }
+    return '#3b82f6';
+  }
   function getDeviceId() {
-    let id = localStorage.getItem('gpf_device_id');
-    if (!id) { id = 'dev_' + Math.random().toString(36).substr(2,9) + '_' + Date.now(); localStorage.setItem('gpf_device_id', id); }
+    let id = safeGetStorage('gpf_device_id');
+    if (!id) {
+      id = 'dev_' + Math.random().toString(36).substr(2, 9) + '_' + Date.now();
+      safeSetStorage('gpf_device_id', id);
+    }
     return id;
   }
   function fmt(n) { return Number(n).toLocaleString('th-TH', {maximumFractionDigits:0}); }
@@ -707,6 +741,34 @@
   function fmtPct(n) { return (n * 100).toFixed(2) + '%'; }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(v, hi)); }
   
+  function sanitizeContinuousNav(navArray) {
+    if (!Array.isArray(navArray) || navArray.length === 0) {
+      return { cleanNav: [], trailingNulls: 0, isDiscontinued: true, lastValidIdx: -1 };
+    }
+    let lastValidIdx = -1;
+    let lastValidVal = null;
+    let segmentStartIdx = 0;
+
+    for (let i = 0; i < navArray.length; i++) {
+      const curr = navArray[i];
+      if (curr !== null && curr !== undefined && curr > 0) {
+        if (lastValidIdx !== -1 && (i - lastValidIdx > 30) && lastValidVal > 0 && Math.abs(curr / lastValidVal - 1) > 0.35) {
+          segmentStartIdx = i;
+        }
+        lastValidIdx = i;
+        lastValidVal = curr;
+      }
+    }
+
+    const cleanNav = navArray.map((v, i) => {
+      if (i < segmentStartIdx) return null;
+      return (v !== null && v !== undefined && v > 0) ? v : null;
+    });
+    const trailingNulls = lastValidIdx >= 0 ? (navArray.length - 1 - lastValidIdx) : navArray.length;
+    const isDiscontinued = (lastValidIdx < 0) || (trailingNulls > 15);
+    return { cleanNav, trailingNulls, isDiscontinued, lastValidIdx };
+  }
+
   function cleanNavSeries(navArray) {
     const values = [], idx = [];
     for (let i = 0; i < navArray.length; i++) {
@@ -837,144 +899,151 @@
     const nCAGR = clamp(cagr / 0.12, 0, 1);
     return ((nSharpe * 0.40) + (nMDD * 0.25) + (nCAGR * 0.20) + (nSortino * 0.15)) * 100;
   }
-  function calcCovMatrix(allReturns) {
+  function calcCorrelation(allReturns) {
     const n = allReturns.length;
+    if (n === 0) return [];
     const T_total = allReturns[0].length;
     const matrix = Array.from({length: n}, () => Array(n).fill(0));
-
-    // 1. Pairwise complete observations (ใช้วันที่มีข้อมูลร่วมกันของแต่ละคู่ เพื่อไม่ให้กองใหม่ตัดข้อมูลกองเก่าทิ้ง)
     for (let i = 0; i < n; i++) {
-      for (let j = 0; j <= i; j++) {
+      matrix[i][i] = 1;
+      for (let j = 0; j < i; j++) {
         let count = 0, sumI = 0, sumJ = 0;
         for (let t = 0; t < T_total; t++) {
-          if (allReturns[i][t] !== null && allReturns[j][t] !== null) {
+          const ri = allReturns[i][t];
+          const rj = allReturns[j][t];
+          if (ri !== null && ri !== undefined && rj !== null && rj !== undefined && Number.isFinite(ri) && Number.isFinite(rj)) {
             count++;
-            sumI += allReturns[i][t];
-            sumJ += allReturns[j][t];
+            sumI += ri;
+            sumJ += rj;
           }
         }
-        if (count < 2) {
-          matrix[i][j] = (i === j) ? 0.0001 : 0;
-          matrix[j][i] = matrix[i][j];
+        if (count < 5) {
+          matrix[i][j] = 0;
+          matrix[j][i] = 0;
           continue;
         }
         const meanI = sumI / count;
         const meanJ = sumJ / count;
-        let cov = 0;
+        let covIJ = 0, varI = 0, varJ = 0;
         for (let t = 0; t < T_total; t++) {
-          if (allReturns[i][t] !== null && allReturns[j][t] !== null) {
-            cov += (allReturns[i][t] - meanI) * (allReturns[j][t] - meanJ);
+          const ri = allReturns[i][t];
+          const rj = allReturns[j][t];
+          if (ri !== null && ri !== undefined && rj !== null && rj !== undefined && Number.isFinite(ri) && Number.isFinite(rj)) {
+            const di = ri - meanI;
+            const dj = rj - meanJ;
+            covIJ += di * dj;
+            varI += di * di;
+            varJ += dj * dj;
           }
         }
-        cov = (cov / (count - 1)) * 252; // Annualize Covariance
-        matrix[i][j] = cov;
-        matrix[j][i] = cov;
+        const denom = Math.sqrt(varI * varJ);
+        const corr = denom > 1e-18 ? clamp(covIJ / denom, -1, 1) : 0;
+        matrix[i][j] = corr;
+        matrix[j][i] = corr;
       }
     }
-
-    // 2. Ledoit-Wolf Shrinkage (Σ' = 0.8Σ + 0.2·diag(Σ))
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) {
-        if (i !== j) {
-          matrix[i][j] = 0.8 * matrix[i][j];
-        }
-      }
-    }
-
     return matrix;
   }
 
-  function calcCorrelation(cov) {
-    const n = cov.length;
-    const matrix = Array.from({length:n}, () => Array(n).fill(0));
+  function calcCovMatrix(allReturns, corrMatrix = null) {
+    const n = allReturns.length;
+    if (n === 0) return [];
+    const corr = corrMatrix || calcCorrelation(allReturns);
+    const sigmas = allReturns.map(rets => {
+      const vol = calcVolatility(rets);
+      return (vol > 0 && Number.isFinite(vol)) ? Math.max(vol, 0.001) : 0.01;
+    });
+    const matrix = Array.from({length: n}, () => Array(n).fill(0));
+    // Ledoit-Wolf diagonal shrinkage: Σ' = 0.8·(D·R·D) + 0.2·diag(D²)
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < n; j++) {
-        if (cov[i][i] > 0 && cov[j][j] > 0) {
-          const unshrinkCov = (i === j) ? cov[i][i] : (cov[i][j] / 0.8);
-          matrix[i][j] = unshrinkCov / Math.sqrt(cov[i][i] * cov[j][j]);
+        if (i === j) {
+          matrix[i][i] = sigmas[i] * sigmas[i];
         } else {
-          matrix[i][j] = (i === j) ? 1 : 0;
+          matrix[i][j] = 0.8 * corr[i][j] * sigmas[i] * sigmas[j];
         }
       }
     }
     return matrix;
   }
-  
+
   function computeAllMetrics(data) {
     const metrics = [];
     const allReturns = [];
     const dates = data.fullDates || data.dates;
-    
-    // === FIX #12: Dynamic Risk-Free Rate from Safe Asset ===
+    RF = 0.025; // Reset default before computing dynamically
+
+    // === FIX #12: Dynamic Risk-Free Rate from Safe Asset (consistent with calcCAGR) ===
     const safePlanData = data.plans.find(p => {
-        const name = p.label || p.key || "";
-        return name.includes("ระยะสั้น") || name.includes("เงินฝาก");
+      const name = p.label || p.key || "";
+      return name.includes("ระยะสั้น") || name.includes("เงินฝาก");
     });
     if (safePlanData) {
-        const nav = safePlanData.fullData || safePlanData.data;
-        if (nav && nav.length >= 252) {
-            const { values } = cleanNavSeries(nav);
-            if (values.length >= 252) {
-                const years = values.length / 252;
-                const safeCagr = Math.pow(values[values.length - 1] / values[0], 1 / years) - 1;
-                if (safeCagr > 0 && safeCagr < 0.05) RF = safeCagr;
-            }
-        }
+      const rawSafeNav = safePlanData.fullData || safePlanData.data;
+      const safeClean = sanitizeContinuousNav(rawSafeNav);
+      if (safeClean.cleanNav.length >= 252 && !safeClean.isDiscontinued) {
+        const safeCagr = calcCAGR(safeClean.cleanNav, dates);
+        if (safeCagr > 0 && safeCagr < 0.05) RF = safeCagr;
+      }
     }
 
     data.plans.forEach(plan => {
-      const nav = plan.fullData || plan.data;
-      if (!nav || nav.length < 10) { return; }
+      const rawNav = plan.fullData || plan.data;
+      if (!rawNav || rawNav.length < 10) { return; }
+      const { cleanNav, isDiscontinued, lastValidIdx } = sanitizeContinuousNav(rawNav);
+      const nav = cleanNav;
       const returns = calcLogReturns(nav);
       allReturns.push(returns);
-      
+
       let cagr = calcCAGR(nav, dates);
       const vol = calcVolatility(returns);
       const mdd = calcMaxDrawdown(nav);
       const cvar = calcCVaR95(returns);
-      
+
       // Assumed returns for new plans or error cases
       const validNavs = nav.filter(n => n > 0).length;
       let isEstimatedCAGR = false;
+      const pName = plan.label || plan.key;
       if (validNavs < 252 * 2) {
         isEstimatedCAGR = true;
-        const pName = plan.label || plan.key;
         if (pName.includes("หุ้น") || pName.includes("เชิงรุก")) cagr = 0.065;
         else if (pName.includes("อสังหา")) cagr = 0.05;
+        else if (pName.includes("ชะรีอะฮ์")) cagr = 0.045;
         else if (pName.includes("ทองคำ")) cagr = 0.04;
-        else if (pName.includes("ผสม") || pName.includes("สมดุล") || pName.includes("หลัก")) cagr = 0.04;
+        else if (pName.includes("ผสม") || pName.includes("สมดุล") || pName.includes("พื้นฐาน")) cagr = 0.04;
+        else if (pName.includes("เกษียณสบายใจ")) cagr = vol < 0.01 ? RF : 0.025;
         else cagr = 0.02;
       }
-      
+
       const sharpe = calcSharpe(cagr, vol);
       const sortino = calcSortino(cagr, returns);
       const score = calcScore(cagr, vol, mdd, sharpe, sortino);
-      
+
       const { values } = cleanNavSeries(nav);
       const ret1M = values.length >= 22 ? (values[values.length-1] / values[values.length-22] - 1) : 0;
       const ret3M = values.length >= 64 ? (values[values.length-1] / values[values.length-64] - 1) : 0;
       const rsi = calcRSI(nav, 14);
       const macd = calcMACD(nav);
-      
-      const pName = plan.label || plan.key;
+
       const isMixable = MIXABLE_PLANS.some(k => (plan.label && plan.label.includes(k)) || (plan.key && plan.key.includes(k)));
       const isLock100 = LOCK_100_PLANS.some(k => (plan.label && plan.label.includes(k)) || (plan.key && plan.key.includes(k)));
-      
+      const lastValidDate = (dates && lastValidIdx >= 0 && lastValidIdx < dates.length) ? dates[lastValidIdx] : null;
+
       // === FIX #10: Warn about unmatched plans ===
       if (!isMixable && !isLock100) {
         console.warn(`⚠️ แผน "${pName}" ไม่ตรงกับ LOCK_100_PLANS หรือ MIXABLE_PLANS — จะไม่ถูกพิจารณาในคำแนะนำ AI`);
       }
-      
+
       metrics.push({
         name: pName, color: plan.color, cagr, vol, mdd, cvar, sharpe, sortino, score,
         ret1M, ret3M, rsi, macd, isMixable, isLock100,
-        isEstimatedCAGR, // === FIX #12: Track estimated CAGR flag ===
+        isEstimatedCAGR, isDiscontinued, lastValidDate,
         nav, returns
       });
     });
-    
+
     correlationMatrix = calcCorrelation(allReturns);
-    covarianceMatrix = calcCovMatrix(allReturns);
+    covarianceMatrix = calcCovMatrix(allReturns, correlationMatrix);
     return metrics;
   }
   
@@ -1056,21 +1125,24 @@
     const navArrays = eligiblePlans.map(p => p.nav || []);
     const minLen = Math.min(...navArrays.map(n => n.length));
     if (minLen < 10) return { nav: [], returns: [] };
-    
-    // Build daily weighted returns and cumulative NAV
+
+    // Build daily weighted simple returns compounded into cumulative NAV
     const blendedNav = [1.0]; // Start at 1.0 (normalized)
     const blendedReturns = [null];
-    
-    // Store last valid NAV for each plan
-    const lastValidNavs = Array(weights.length).fill(null);
+
+    // Store last valid NAV for each plan starting from t = 0
+    const lastValidNavs = weights.map((_, i) => {
+      const v0 = navArrays[i][0];
+      return (v0 !== null && v0 !== undefined && v0 > 0) ? v0 : null;
+    });
 
     for (let t = 1; t < minLen; t++) {
       let activeWeightSum = 0;
       for (let i = 0; i < weights.length; i++) {
         if (weights[i] === 0) continue;
         const curr = navArrays[i][t];
-        if (curr && curr > 0) {
-          if (!lastValidNavs[i]) {
+        if (curr !== null && curr !== undefined && curr > 0) {
+          if (lastValidNavs[i] === null) {
             lastValidNavs[i] = curr;
           } else {
             activeWeightSum += weights[i];
@@ -1079,24 +1151,102 @@
       }
 
       if (activeWeightSum > 0) {
-        let dailyLogRet = 0;
+        let dailySimpleRet = 0;
         for (let i = 0; i < weights.length; i++) {
           if (weights[i] === 0) continue;
           const curr = navArrays[i][t];
           const prev = lastValidNavs[i];
-          if (curr && curr > 0 && prev && prev > 0) {
-            dailyLogRet += (weights[i] / activeWeightSum) * Math.log(curr / prev);
+          if (curr !== null && curr !== undefined && curr > 0 && prev !== null && prev > 0) {
+            dailySimpleRet += (weights[i] / activeWeightSum) * (curr / prev - 1);
             lastValidNavs[i] = curr;
           }
         }
-        blendedReturns.push(dailyLogRet);
-        blendedNav.push(blendedNav[blendedNav.length - 1] * Math.exp(dailyLogRet));
+        const factor = Math.max(1e-6, 1 + dailySimpleRet);
+        blendedReturns.push(Math.log(factor));
+        blendedNav.push(blendedNav[blendedNav.length - 1] * factor);
       } else {
         blendedReturns.push(null);
         blendedNav.push(blendedNav[blendedNav.length - 1]); // carry forward
       }
     }
     return { nav: blendedNav, returns: blendedReturns };
+  }
+
+  function getLockPlanEquity(name) {
+    const s = String(name || '');
+    if (s.includes('เชิงรุก 75')) return 0.75;
+    if (s.includes('เชิงรุก 65')) return 0.65;
+    if (s.includes('วายุภักษ์')) return 0.60;
+    if (s.includes('ชะรีอะฮ์')) return 0.50;
+    if (s.includes('เชิงรุก 35')) return 0.35;
+    if (s.includes('พื้นฐานทั่วไป')) return 0.25;
+    if (s.includes('เชิงรุก 20')) return 0.20;
+    if (s.includes('เกษียณสบายใจ')) return 0.15;
+    return 0.50;
+  }
+
+  function roundAndCapWeights(entries, { maxGold = 0.25, step = 0.05, fallbackPlan = null } = {}) {
+    const roundStep = (v) => Math.max(0, Math.round(v / step) * step);
+    const items = entries.map(e => {
+      const isGold = e.plan && e.plan.name === 'แผนทองคำ';
+      let w = roundStep(e.weight || 0);
+      if (isGold && w > maxGold) w = roundStep(maxGold);
+      return { plan: e.plan, weight: w, priority: e.priority ?? 0, isGold };
+    });
+
+    const getSum = () => items.reduce((a, b) => a + b.weight, 0);
+    let diffSteps = Math.round((1.0 - getSum()) / step);
+    let safetyCounter = 0;
+
+    while (diffSteps !== 0 && safetyCounter < 200) {
+      safetyCounter++;
+      if (diffSteps > 0) {
+        let bestIdx = -1;
+        let bestPriority = -Infinity;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].isGold && items[i].weight >= maxGold - 1e-9) continue;
+          if (items[i].priority > bestPriority) {
+            bestPriority = items[i].priority;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx === -1 && fallbackPlan) {
+          let fbIdx = items.findIndex(it => it.plan && it.plan.name === fallbackPlan.name);
+          if (fbIdx === -1) {
+            items.push({ plan: fallbackPlan, weight: 0, priority: -1e9, isGold: fallbackPlan.name === 'แผนทองคำ' });
+            fbIdx = items.length - 1;
+          }
+          if (!(items[fbIdx].isGold && items[fbIdx].weight >= maxGold - 1e-9)) {
+            bestIdx = fbIdx;
+          }
+        }
+        if (bestIdx !== -1) {
+          items[bestIdx].weight = roundStep(items[bestIdx].weight + step);
+          diffSteps--;
+        } else {
+          break;
+        }
+      } else {
+        let maxIdx = -1;
+        let maxVal = -1;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].weight >= step - 1e-9 && items[i].weight > maxVal) {
+            maxVal = items[i].weight;
+            maxIdx = i;
+          }
+        }
+        if (maxIdx !== -1) {
+          items[maxIdx].weight = roundStep(items[maxIdx].weight - step);
+          diffSteps++;
+        } else {
+          break;
+        }
+      }
+    }
+
+    return items
+      .map(it => ({ plan: it.plan, weight: roundStep(it.weight) }))
+      .filter(it => it.weight > 0);
   }
 
   function momentumViews(metrics) {
@@ -1125,10 +1275,19 @@
     const yearsToRetire = Math.max(1, 60 - age);
     
     const eligibleLock = planMetrics.filter(m => {
+      if (m.isDiscontinued) return false;
       if (m.name.includes('2569') && age < 50) return false;
-      return m.isLock100 && Math.abs(m.mdd) <= maxDD && m.nav.length > 10;
+      if (!m.isLock100 || Math.abs(m.mdd) > maxDD || m.nav.length <= 10) return false;
+      const lockEq = getLockPlanEquity(m.name);
+      if (lockEq > equityTarget + 0.08) return false;
+      if (lockEq >= 0.70 && riskTolerance < 35) return false;
+      return true;
     }).sort((a,b) => b.sharpe - a.sharpe);
-    const eligibleMix = planMetrics.filter(m => m.isMixable && m.nav.length > 10);
+    const eligibleMix = planMetrics.filter(m => m.isMixable && !m.isDiscontinued && m.nav.length > 10);
+    const safePlanFallback = planMetrics.find(p => !p.isDiscontinued && p.name.includes("ระยะสั้น"))
+      || planMetrics.find(p => !p.isDiscontinued && p.name.includes("ตราสารหนี้"))
+      || [...planMetrics].filter(p => !p.isDiscontinued).sort((a,b) => a.vol - b.vol)[0]
+      || planMetrics[0];
     
     let mixAllocation = null;
     let mixMetrics = null;
@@ -1186,71 +1345,49 @@
         }
       }
       
-      // === FIX: Round weights to nearest 5% and ensure sum = 100% ===
-      tiltedWeights = tiltedWeights.map(w => Math.round(w * 20) / 20);
-      if (goldIdx !== -1 && tiltedWeights[goldIdx] > 0.25) tiltedWeights[goldIdx] = 0.25;
-      
-      let sumWeight = tiltedWeights.reduce((a,b)=>a+b, 0);
-      let diffSteps = Math.round((1.0 - sumWeight) * 20);
-      
-      while (diffSteps !== 0) {
-        if (diffSteps > 0) {
-           let maxIdx = -1, maxMom = -Infinity;
-           for (let i = 0; i < tiltedWeights.length; i++) {
-              if (i === goldIdx && tiltedWeights[i] >= 0.25) continue;
-              if (momScores[i] > maxMom) { maxMom = momScores[i]; maxIdx = i; }
-           }
-           if (maxIdx !== -1) { tiltedWeights[maxIdx] += 0.05; diffSteps--; }
-           else break;
-        } else {
-           let maxIdx = -1, maxVal = -1;
-           for (let i = 0; i < tiltedWeights.length; i++) {
-              if (tiltedWeights[i] > maxVal) { maxVal = tiltedWeights[i]; maxIdx = i; }
-           }
-           if (maxIdx !== -1) { tiltedWeights[maxIdx] -= 0.05; diffSteps++; }
-           else break;
-        }
-      }
-      tiltedWeights = tiltedWeights.map(w => Math.max(0, Math.round(w * 20) / 20));
+      // === FIX: Round weights to nearest 5%, cap Gold <= 25%, and guarantee sum = 100% ===
+      const roundedEntries = roundAndCapWeights(
+        eligibleMix.map((m, i) => ({ plan: m, weight: tiltedWeights[i], priority: momScores[i] })),
+        { maxGold: 0.25, step: 0.05, fallbackPlan: safePlanFallback }
+      );
+      const roundedPlans = roundedEntries.map(e => e.plan);
+      const roundedWeights = roundedEntries.map(e => e.weight);
+      const roundedIndices = roundedPlans.map(p => planMetrics.indexOf(p));
 
       let portCAGR = 0, portVol2 = 0;
-      for (let i = 0; i < tiltedWeights.length; i++) {
-        portCAGR += tiltedWeights[i] * eligibleMix[i].cagr;
-        for (let j = 0; j < tiltedWeights.length; j++) {
-          portVol2 += tiltedWeights[i] * tiltedWeights[j] * covarianceMatrix[mixIndices[i]][mixIndices[j]];
+      for (let i = 0; i < roundedWeights.length; i++) {
+        portCAGR += roundedWeights[i] * roundedPlans[i].cagr;
+        for (let j = 0; j < roundedWeights.length; j++) {
+          portVol2 += roundedWeights[i] * roundedWeights[j] * covarianceMatrix[roundedIndices[i]][roundedIndices[j]];
         }
       }
       const portVol = Math.sqrt(Math.max(portVol2, 0));
-      const portSharpe = calcSharpe(portCAGR, portVol);
-      
+
       // === FIX: Calculate MDD/CVaR from actual blended NAV, not weighted averages ===
-      const blended = buildBlendedNav(tiltedWeights, eligibleMix);
+      const blended = buildBlendedNav(roundedWeights, roundedPlans);
       let portMDD, portCVaR;
       if (blended.nav.length >= 10) {
         portMDD = calcMaxDrawdown(blended.nav);
         portCVaR = calcCVaR95(blended.returns);
       } else {
         // Fallback to weighted average if blended NAV is too short
-        portMDD = 0; tiltedWeights.forEach((w, i) => portMDD += w * eligibleMix[i].mdd);
-        portCVaR = 0; tiltedWeights.forEach((w, i) => portCVaR += w * eligibleMix[i].cvar);
+        portMDD = 0; roundedWeights.forEach((w, i) => portMDD += w * roundedPlans[i].mdd);
+        portCVaR = 0; roundedWeights.forEach((w, i) => portCVaR += w * roundedPlans[i].cvar);
       }
-      
-      mixAllocation = eligibleMix.map((m, i) => ({
-        name: m.name, color: m.color, weight: tiltedWeights[i], cagr: m.cagr, vol: m.vol, mdd: m.mdd
-      })).filter(a => a.weight > 0).sort((a,b) => b.weight - a.weight);
-      mixMetrics = { cagr: portCAGR, vol: portVol, mdd: portMDD, sharpe: portSharpe, cvar: portCVaR };
-      
+
+      mixAllocation = roundedEntries.map(e => ({
+        name: e.plan.name, color: e.plan.color, weight: e.weight, cagr: e.plan.cagr, vol: e.plan.vol, mdd: e.plan.mdd
+      })).sort((a,b) => b.weight - a.weight);
+      mixMetrics = { cagr: portCAGR, vol: portVol, mdd: portMDD, sharpe: calcSharpe(portCAGR, portVol), cvar: portCVaR };
+
       // === FIX: Reject mix if MDD exceeds user's risk tolerance ===
       if (Math.abs(portMDD) > maxDD) {
         mixAllocation = null;
         mixMetrics = null;
       }
     }
-    
+
     const bestLock = eligibleLock.length > 0 ? eligibleLock[0] : null;
-    const safePlanFallback = planMetrics.find(p => p.name.includes("ระยะสั้น"))
-      || planMetrics.find(p => p.name.includes("ตราสารหนี้"))
-      || [...planMetrics].sort((a,b) => a.vol - b.vol)[0];
     let recommendation;
     if (mixMetrics && bestLock) {
       if (mixMetrics.sharpe > bestLock.sharpe * 1.05) recommendation = { type: 'mix', allocation: mixAllocation, metrics: mixMetrics, label: 'แผนผสม AI Optimized' };
@@ -1279,9 +1416,9 @@
     const equityKeywords = ['หุ้นไทย', 'หุ้นต่างประเทศ', 'อสังหาริมทรัพย์', 'ทองคำ'];
 
     return models.map(mod => {
-      const eligible = planMetrics.filter(m => m.isMixable && m.nav.length > 30);
+      const eligible = planMetrics.filter(m => m.isMixable && !m.isDiscontinued && m.nav.length > 30);
       if (eligible.length < 2) {
-        const all = planMetrics.filter(m => m.nav.length > 30);
+        const all = planMetrics.filter(m => !m.isDiscontinued && m.nav.length > 30);
         const avg = (key) => all.length > 0 ? all.reduce((a, m) => a + m[key], 0) / all.length : 0;
         return { ...mod, cagr: avg('cagr'), vol: avg('vol'), mdd: avg('mdd'), sharpe: calcSharpe(avg('cagr'), avg('vol')), allocation: null };
       }
@@ -1313,7 +1450,7 @@
       if (goldIdx !== -1 && weights[goldIdx] > maxGold) {
         const excess = weights[goldIdx] - maxGold;
         weights[goldIdx] = maxGold;
-        
+
         let bestTargetIdx = -1;
         let highestCAGR = -Infinity;
         eligible.forEach((m, i) => {
@@ -1322,7 +1459,7 @@
             bestTargetIdx = i;
           }
         });
-        
+
         if (bestTargetIdx !== -1) {
           weights[bestTargetIdx] += excess;
         } else {
@@ -1331,29 +1468,36 @@
         }
       }
 
+      const safeFallback = eligible.find(m => m.name.includes('ระยะสั้น')) || eligible.find(m => m.name.includes('ตราสารหนี้')) || eligible[0];
+      const roundedEntries = roundAndCapWeights(
+        eligible.map((m, i) => ({ plan: m, weight: weights[i], priority: m.cagr })),
+        { maxGold: 0.25, step: 0.05, fallbackPlan: safeFallback }
+      );
+      const rPlans = roundedEntries.map(e => e.plan);
+      const rWeights = roundedEntries.map(e => e.weight);
+      const rIndices = rPlans.map(p => planMetrics.indexOf(p));
+
       let pCAGR = 0, pVol2 = 0;
-      for (let i = 0; i < weights.length; i++) {
-        if (weights[i] === 0) continue;
-        pCAGR += weights[i] * eligible[i].cagr;
-        for (let j = 0; j < weights.length; j++) {
-          if (weights[j] === 0) continue;
-          pVol2 += weights[i] * weights[j] * covarianceMatrix[indices[i]][indices[j]];
+      for (let i = 0; i < rWeights.length; i++) {
+        pCAGR += rWeights[i] * rPlans[i].cagr;
+        for (let j = 0; j < rWeights.length; j++) {
+          pVol2 += rWeights[i] * rWeights[j] * covarianceMatrix[rIndices[i]][rIndices[j]];
         }
       }
       const pVol = Math.sqrt(Math.max(pVol2, 0));
-      
+
       // === FIX: Use blended NAV for MDD instead of weighted average ===
-      const blendedModel = buildBlendedNav(weights, eligible);
+      const blendedModel = buildBlendedNav(rWeights, rPlans);
       let pMDD;
       if (blendedModel.nav.length >= 10) {
         pMDD = calcMaxDrawdown(blendedModel.nav);
       } else {
-        pMDD = 0; weights.forEach((w, i) => { if (w > 0) pMDD += w * eligible[i].mdd; });
+        pMDD = 0; rWeights.forEach((w, i) => { pMDD += w * rPlans[i].mdd; });
       }
-      
-      const allocation = eligible.filter((_, i) => weights[i] > 0).map((m, i) => ({
-        name: m.name, weight: weights[eligible.indexOf(m)], color: m.color
-      })).filter(a => a.weight > 0).sort((a, b) => b.weight - a.weight);
+
+      const allocation = roundedEntries.map(e => ({
+        name: e.plan.name, weight: e.weight, color: e.plan.color
+      })).sort((a, b) => b.weight - a.weight);
 
       const isHighRisk = Math.abs(pMDD) > mod.maxMDD;
       return { ...mod, cagr: pCAGR, vol: pVol, mdd: pMDD, sharpe: calcSharpe(pCAGR, pVol), allocation, isHighRisk };
@@ -1415,8 +1559,8 @@
       }
     });
     
-    const mixable = momentumScores.filter(m => m.plan.isMixable).sort((a,b) => b.sortMetric - a.sortMetric);
-    const safePlanObj = planMetrics.find(p => p.name.includes("ระยะสั้น") && p.isMixable) || planMetrics.find(p => p.name.includes("ตราสารหนี้") && p.isMixable) || [...planMetrics].filter(p => p.isMixable).sort((a,b) => a.vol - b.vol)[0];
+    const mixable = momentumScores.filter(m => m.plan.isMixable && !m.plan.isDiscontinued).sort((a,b) => b.sortMetric - a.sortMetric);
+    const safePlanObj = planMetrics.find(p => p.name.includes("ระยะสั้น") && p.isMixable && !p.isDiscontinued) || planMetrics.find(p => p.name.includes("ตราสารหนี้") && p.isMixable && !p.isDiscontinued) || [...planMetrics].filter(p => p.isMixable && !p.isDiscontinued).sort((a,b) => a.vol - b.vol)[0];
     
     const riskyMixable = mixable.filter(m => m.plan.name !== safePlanObj.name);
     
@@ -1449,42 +1593,17 @@
          if (m.isInflection) inflectionMsg.push(`${m.plan.name}`);
       });
       
-      // === FIX: Round weights to nearest 5% and ensure sum = 100% ===
-      const maxGold = 0.25;
-      let finalAllocArray = Array.from(allocMap.values());
-      let weights = finalAllocArray.map(a => Math.round(a.weight * 20) / 20);
-      let goldIdx = finalAllocArray.findIndex(a => a.plan.name === 'แผนทองคำ');
-      if (goldIdx !== -1 && weights[goldIdx] > maxGold) weights[goldIdx] = maxGold;
-      
-      let sumWeight = weights.reduce((a,b)=>a+b, 0);
-      let diffSteps = Math.round((1.0 - sumWeight) * 20);
-      
-      while (diffSteps !== 0) {
-        if (diffSteps > 0) {
-           let maxIdx = -1, maxMom = -Infinity;
-           for (let i = 0; i < weights.length; i++) {
-              if (i === goldIdx && weights[i] >= maxGold) continue;
-              let mData = topPositive.find(t => t.plan.name === finalAllocArray[i].plan.name);
-              let mom = mData ? mData.sortMetric : (finalAllocArray[i].plan.name === safePlanObj.name ? -1 : weights[i]);
-              if (mom > maxMom) { maxMom = mom; maxIdx = i; }
-           }
-           if (maxIdx !== -1) { weights[maxIdx] += 0.05; diffSteps--; }
-           else break;
-        } else {
-           let maxIdx = -1, maxVal = -1;
-           for (let i = 0; i < weights.length; i++) {
-              if (weights[i] > maxVal) { maxVal = weights[i]; maxIdx = i; }
-           }
-           if (maxIdx !== -1) { weights[maxIdx] -= 0.05; diffSteps++; }
-           else break;
-        }
-      }
-      weights = weights.map(w => Math.max(0, Math.round(w * 20) / 20));
-      
-      let finalAlloc = finalAllocArray.map((a, i) => ({ plan: a.plan, weight: weights[i] })).filter(a => a.weight > 0);
-      finalAlloc = finalAlloc.map(a => ({
-          plan: a.plan, name: a.plan.name, color: a.plan.color, weight: a.weight,
-          cagr: a.plan.cagr, vol: a.plan.vol, mdd: a.plan.mdd, cvar: a.plan.cvar
+      // === FIX: Round weights to nearest 5%, cap Gold <= 25%, spill excess to safePlanObj if needed ===
+      let finalAlloc = roundAndCapWeights(
+        Array.from(allocMap.values()).map(a => {
+          const mData = topPositive.find(t => t.plan.name === a.plan.name);
+          const priority = mData ? mData.sortMetric : (a.plan.name === safePlanObj.name ? -1 : a.weight);
+          return { plan: a.plan, weight: a.weight, priority };
+        }),
+        { maxGold: 0.25, step: 0.05, fallbackPlan: safePlanObj }
+      ).map(a => ({
+        plan: a.plan, name: a.plan.name, color: a.plan.color, weight: a.weight,
+        cagr: a.plan.cagr, vol: a.plan.vol, mdd: a.plan.mdd, cvar: a.plan.cvar
       }));
       
       let portCAGR = 0, portVol2 = 0;
@@ -1566,8 +1685,8 @@
     
     // === FIX #15: High Risk uses pure momentum to avoid punishing high-volatility assets like Gold/Foreign Equity ===
     const sortMetric = isHighRisk ? 'momentum' : 'trendSharpe';
-    const mixable = momentumScores.filter(m => m.plan.isMixable).sort((a,b) => b[sortMetric] - a[sortMetric]);
-    const safePlanObj = planMetrics.find(p => p.name.includes("ระยะสั้น") && p.isMixable) || planMetrics.find(p => p.name.includes("ตราสารหนี้") && p.isMixable) || [...planMetrics].filter(p => p.isMixable).sort((a,b) => a.vol - b.vol)[0];
+    const mixable = momentumScores.filter(m => m.plan.isMixable && !m.plan.isDiscontinued).sort((a,b) => b[sortMetric] - a[sortMetric]);
+    const safePlanObj = planMetrics.find(p => p.name.includes("ระยะสั้น") && p.isMixable && !p.isDiscontinued) || planMetrics.find(p => p.name.includes("ตราสารหนี้") && p.isMixable && !p.isDiscontinued) || [...planMetrics].filter(p => p.isMixable && !p.isDiscontinued).sort((a,b) => a.vol - b.vol)[0];
     
     // Filter out the safe asset from satellite selection
     const riskyMixable = mixable.filter(m => m.plan.name !== safePlanObj.name);
@@ -1597,41 +1716,15 @@
          }
       });
       
-      // === FIX: Round weights to nearest 5% and ensure sum = 100% ===
-      const maxGold = 0.25;
-      let finalAllocArray = Array.from(allocMap.values());
-      let weights = finalAllocArray.map(a => Math.round(a.weight * 20) / 20);
-      let goldIdx = finalAllocArray.findIndex(a => a.plan.name === 'แผนทองคำ');
-      if (goldIdx !== -1 && weights[goldIdx] > maxGold) weights[goldIdx] = maxGold;
-      
-      let sumWeight = weights.reduce((a,b)=>a+b, 0);
-      let diffSteps = Math.round((1.0 - sumWeight) * 20);
-      
-      while (diffSteps !== 0) {
-        if (diffSteps > 0) {
-           let maxIdx = -1, maxMom = -Infinity;
-           for (let i = 0; i < weights.length; i++) {
-              if (i === goldIdx && weights[i] >= maxGold) continue;
-              let mData = topPositive.find(t => t.plan.name === finalAllocArray[i].plan.name);
-              let mom = mData ? mData[sortMetric] : (finalAllocArray[i].plan.name === safePlanObj.name ? -1 : weights[i]);
-              if (mom > maxMom) { maxMom = mom; maxIdx = i; }
-           }
-           if (maxIdx !== -1) { weights[maxIdx] += 0.05; diffSteps--; }
-           else break;
-        } else {
-           let maxIdx = -1, maxVal = -1;
-           for (let i = 0; i < weights.length; i++) {
-              if (weights[i] > maxVal) { maxVal = weights[i]; maxIdx = i; }
-           }
-           if (maxIdx !== -1) { weights[maxIdx] -= 0.05; diffSteps++; }
-           else break;
-        }
-      }
-      weights = weights.map(w => Math.max(0, Math.round(w * 20) / 20));
-      
-      let finalAlloc = finalAllocArray.map((a, i) => ({ plan: a.plan, weight: weights[i] })).filter(a => a.weight > 0);
-      
-      finalAlloc = finalAlloc.map(a => ({
+      // === FIX: Round weights to nearest 5%, cap Gold <= 25%, spill excess to safePlanObj if needed ===
+      let finalAlloc = roundAndCapWeights(
+        Array.from(allocMap.values()).map(a => {
+          const mData = topPositive.find(t => t.plan.name === a.plan.name);
+          const priority = mData ? mData[sortMetric] : (a.plan.name === safePlanObj.name ? -1 : a.weight);
+          return { plan: a.plan, weight: a.weight, priority };
+        }),
+        { maxGold: 0.25, step: 0.05, fallbackPlan: safePlanObj }
+      ).map(a => ({
          plan: a.plan,
          name: a.plan.name,
          color: a.plan.color,
@@ -1672,7 +1765,7 @@
       const hasOB = topPositive.some(m => m.isOB);
       const bestMixedRsi = topPositive[0].rsi.toFixed(1);
       const obText = hasOB ? `<br><span style="color:var(--red);font-size:0.8rem;margin-top:4px;display:inline-block;"><i class="fa-solid fa-fire"></i> <b>ระวัง (RSI=${bestMixedRsi}):</b> สินทรัพย์บางตัวพุ่งตึงตัว (Overbought) แนะนำให้ทยอยแบ่งไม้เข้า</span>` : `<br><span style="color:var(--muted);font-size:0.8rem;margin-top:4px;display:inline-block;"><i class="fa-solid fa-chart-line"></i> ความร้อนแรง (RSI) สูงสุด: ${bestMixedRsi}/100</span>`;
-      const msg = `<span style='color:var(--green);font-weight:bold;'>🚀 RISK-ON (Core-Satellite):</span> ตราสารหนี้ ${(safeTarget*100).toFixed(0)}% + สินทรัพย์เก็งกำไร ${(equityTarget*100).toFixed(0)}% ตามระดับความเสี่ยง${obText}`;
+      const msg = `<span style='color:var(--green);font-weight:bold;'>🚀 RISK-ON (Core-Satellite):</span> ตราสารหนี้ ${(safeTarget*100).toFixed(0)}% + สินทรัพย์เป้าหมาย (Satellite) ${(equityTarget*100).toFixed(0)}% ตามระดับความเสี่ยง${obText}`;
       
       if (finalAlloc.length === 1) {
          recommendation = { type: 'single', plan: finalAlloc[0].plan, label: finalAlloc[0].name, isTactical: true, tacticalMsg: msg };
@@ -1688,9 +1781,10 @@
     return recommendation;
   }
   
-  function monteCarloSim(balance, salary, memberRate, salaryGrowth, years, mu, sigma, numSims = 10000, startAge = 38, initialEqTarget = null, riskMult = 1.0, maxEq = 0.85) {
+  function monteCarloSim(balance, salary, memberRate, salaryGrowth, years, mu, sigma, numSims = 10000, startAge = 38, initialEqTarget = null, riskMult = 1.0, maxEq = 0.85, isPre1997 = null) {
     const paths = [];
-    const govRate = document.getElementById('isPre1997').value === 'yes' ? 0.05 : 0.03;
+    const pre1997Val = isPre1997 !== null ? isPre1997 : (document.getElementById('isPre1997')?.value === 'yes');
+    const govRate = pre1997Val ? 0.05 : 0.03;
     
     // === FIX: Glide Path — adjust mu/sigma each year based on equity target ===
     // At startAge the user has equityRatio0; at age 60 it should drop to ~10%
@@ -1734,8 +1828,8 @@
         const u1 = Math.max(random(), 1e-10), u2 = random();
         const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
         
-        // FIX: mu is already geometric mean (CAGR), so drift is ln(1+mu)
-        const r = Math.exp(Math.log(1 + yearMu) + yearSigma * z);
+        // FIX: mu is already geometric mean (CAGR), so drift is ln(1+mu) with safe lower bound
+        const r = Math.exp(Math.log(Math.max(0.01, 1 + yearMu)) + yearSigma * z);
         
         // FIX: Mid-year convention for contributions (contributions earn ~half year return)
         const contribution = curAnnualS * (memberRate + govRate);
@@ -1761,7 +1855,7 @@
     let totalInflatedPrincipal = balance * Math.pow(1.03, years);
     let tempCurAnnualS = salary * 12;
     for (let y = 0; y < years; y++) {
-       const yearsRemaining = years - y;
+       const yearsRemaining = Math.max(0, years - y - 0.5);
        totalInflatedPrincipal += (tempCurAnnualS * (memberRate + govRate)) * Math.pow(1.03, yearsRemaining);
        tempCurAnnualS = tempCurAnnualS * (1 + salaryGrowth);
     }
@@ -1796,10 +1890,11 @@
       const cagrClass = m.cagr >= 0 ? 'positive' : 'negative';
       const mddClass = 'negative';
       const scoreColor = m.score >= 70 ? 'var(--green)' : m.score >= 40 ? 'var(--yellow)' : 'var(--red)';
-      // === FIX #12: Show "ประมาณการ" badge if CAGR was estimated ===
+      // === FIX #12: Show "ประมาณการ" / "ข้อมูลเก่า/หยุดประกาศ" badges ===
       const cagrBadge = m.isEstimatedCAGR ? ' <span style="font-size:.6rem;background:rgba(245,158,11,0.2);color:var(--yellow);padding:1px 5px;border-radius:4px;vertical-align:middle">ประมาณการ</span>' : '';
+      const staleBadge = m.isDiscontinued ? ` <span style="font-size:.6rem;background:rgba(239,68,68,0.2);color:var(--red);padding:1px 5px;border-radius:4px;vertical-align:middle" title="ข้อมูลล่าสุด: ${escapeHtml(m.lastValidDate || '-')}">หยุด/ค้าง</span>` : '';
       return `<tr>
-        <td><span class="plan-dot" style="background:${m.color}"></span>${m.name}</td>
+        <td><span class="plan-dot" style="background:${safeColor(m.color)}"></span>${escapeHtml(m.name)}${staleBadge}</td>
         <td><span class="tag ${tagClass}">${tagText}</span></td>
         <td class="${cagrClass}">${(m.cagr*100).toFixed(2)}%${cagrBadge}</td>
         <td>${(m.vol*100).toFixed(2)}%</td>
@@ -1838,8 +1933,9 @@
     
     document.getElementById('recPlanName').innerText = rec.label;
     document.getElementById('recCagr').innerText = (m.cagr * 100).toFixed(2);
-    // FIX: Calculate actual years of data available instead of hardcoding "10 years"
-    const dataYears = Math.max(1, Math.round((planMetrics[0]?.nav?.filter(n => n !== null).length || 1260) / 252));
+    // FIX: Calculate actual years of data available from longest active plan instead of hardcoding "10 years"
+    const longestActive = planMetrics.filter(p => !p.isDiscontinued).reduce((max, p) => Math.max(max, p.nav.filter(n => n !== null && n > 0).length), 0);
+    const dataYears = Math.max(1, Math.round((longestActive || 1260) / 252));
     document.getElementById('cagrLabel').innerText = (rec.isTactical || rec.isSniper) ? `สถิติย้อนหลัง (~${dataYears}ปี)` : 'CAGR คาดหวัง';
     document.getElementById('recMdd').innerText = (m.mdd * 100).toFixed(2);
     document.getElementById('recSharpe').innerText = m.sharpe.toFixed(3);
@@ -1849,11 +1945,11 @@
     const bar = document.getElementById('allocBar');
     const breakdown = document.getElementById('allocBreakdown');
     if (rec.type === 'mix' && rec.allocation) {
-      bar.innerHTML = rec.allocation.map(a => `<div class="alloc-segment" style="width:${(a.weight*100).toFixed(1)}%;background:${a.color}" title="${a.name}: ${(a.weight*100).toFixed(1)}%">${(a.weight*100).toFixed(1)}%</div>`).join('');
-      breakdown.innerHTML = rec.allocation.map(a => `<div class="alloc-row"><div class="plan-info"><span class="plan-dot" style="background:${a.color}"></span><span>${a.name}</span></div><div class="pct" style="color:${a.color}">${(a.weight*100).toFixed(1)}%</div></div>`).join('');
+      bar.innerHTML = rec.allocation.map(a => `<div class="alloc-segment" style="width:${(a.weight*100).toFixed(1)}%;background:${safeColor(a.color)}" title="${escapeHtml(a.name)}: ${(a.weight*100).toFixed(1)}%">${(a.weight*100).toFixed(1)}%</div>`).join('');
+      breakdown.innerHTML = rec.allocation.map(a => `<div class="alloc-row"><div class="plan-info"><span class="plan-dot" style="background:${safeColor(a.color)}"></span><span>${escapeHtml(a.name)}</span></div><div class="pct" style="color:${safeColor(a.color)}">${(a.weight*100).toFixed(1)}%</div></div>`).join('');
     } else {
-      bar.innerHTML = `<div class="alloc-segment" style="width:100%;background:${m.color || 'var(--primary)'}">${rec.label} 100%</div>`;
-      breakdown.innerHTML = `<div class="alloc-row"><div class="plan-info"><span>${rec.label}</span></div><div class="pct">100%</div></div>`;
+      bar.innerHTML = `<div class="alloc-segment" style="width:100%;background:${safeColor(m.color || 'var(--primary)')}">${escapeHtml(rec.label)} 100%</div>`;
+      breakdown.innerHTML = `<div class="alloc-row"><div class="plan-info"><span>${escapeHtml(rec.label)}</span></div><div class="pct">100%</div></div>`;
     }
     
     const mc = document.getElementById('modelComparison');
@@ -1868,7 +1964,7 @@
         if (mod.allocation) {
           allocHtml = '<div style="margin-top:0.6rem;font-size:0.65rem;color:var(--text);border-top:1px solid rgba(255,255,255,0.1);padding-top:0.5rem;">';
           mod.allocation.forEach(a => {
-            allocHtml += `<div style="display:flex;justify-content:space-between;margin-bottom:0.2rem;"><span><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${a.color || 'var(--text)'};margin-right:4px;"></span>${a.name}</span> <span>${(a.weight*100).toFixed(0)}%</span></div>`;
+            allocHtml += `<div style="display:flex;justify-content:space-between;margin-bottom:0.2rem;"><span><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${safeColor(a.color || 'var(--text)')};margin-right:4px;"></span>${escapeHtml(a.name)}</span> <span>${(a.weight*100).toFixed(0)}%</span></div>`;
           });
           allocHtml += '</div>';
         }
@@ -1878,12 +1974,12 @@
           <div style="display:flex;align-items:center;gap:1rem;">
             <div style="flex:0 0 30%;text-align:center;">
               <div style="font-size:1.8rem;filter:drop-shadow(0 4px 6px ${glowColor});line-height:1;">${mod.emoji}</div>
-              <div style="font-weight:700;font-size:0.9rem;letter-spacing:0.5px;margin-top:0.4rem;">${mod.name}</div>
+              <div style="font-weight:700;font-size:0.9rem;letter-spacing:0.5px;margin-top:0.4rem;">${escapeHtml(mod.name)}</div>
               ${recBadge}
               ${mod.isHighRisk ? '<div style="font-size:.6rem;color:var(--red);background:rgba(239,68,68,0.15);padding:2px 8px;border-radius:10px;margin-top:.3rem;font-weight:600">⚠️ เสี่ยงเกินเกณฑ์</div>' : ''}
             </div>
             <div style="flex:1;font-size:.7rem;color:var(--muted);line-height:1.5;background:rgba(0,0,0,0.2);padding:0.5rem 0.6rem;border-radius:6px;">
-              <div style="display:flex;justify-content:space-between"><span>CAGR(10y):</span> <span class="${mod.cagr>=0?'positive':'negative'}">${(mod.cagr*100).toFixed(1)}%</span></div>
+              <div style="display:flex;justify-content:space-between"><span>CAGR(~${dataYears}y):</span> <span class="${mod.cagr>=0?'positive':'negative'}">${(mod.cagr*100).toFixed(1)}%</span></div>
               <div style="display:flex;justify-content:space-between"><span>Vol:</span> <span>${(mod.vol*100).toFixed(1)}%</span></div>
               <div style="display:flex;justify-content:space-between"><span>MDD:</span> <span class="negative">${(mod.mdd*100).toFixed(1)}%</span></div>
             </div>
@@ -1907,22 +2003,22 @@
     document.getElementById('statFuture').innerText = fmtM(medianFinal) + ' ฿' + inflationLabel;
     document.getElementById('statWorst').innerText = fmtM(p10Final) + ' ฿' + inflationLabel;
 
-    const finalSalary = salary * Math.pow(1 + salaryGrowth, rec.yearsToRetire);
+    const finalSalary = salary * Math.pow(1 + salaryGrowth, Math.max(0, rec.yearsToRetire - 1));
     const annualWithdrawalGPF = medianFinal * 0.04;
     
-    // === FIX: Include civil service pension in IRR calculation ===
+    // === FIX: Include civil service pension in IRR calculation (aligned with last working year) ===
     const startServiceAge = parseInt(document.getElementById('startServiceAge').value) || 25;
-    const serviceYears = Math.min(40, 60 - startServiceAge); // Cap at 40 years max
+    const serviceYears = Math.max(0, Math.min(40, 60 - startServiceAge)); // Guard [0, 40]
     const finalMonthlySalary = finalSalary; // Already monthly
     
     // สูตรบำนาญ: (เงินเดือนเฉลี่ย 60 เดือนสุดท้าย x อายุราชการ) / 50 ไม่เกิน 70%
     let sum5Years = 0;
     for (let i = 0; i < 5; i++) {
-        const y = Math.max(0, rec.yearsToRetire - i);
-        sum5Years += salary * Math.pow(1 + salaryGrowth, y);
+      const y = Math.max(0, rec.yearsToRetire - 1 - i);
+      sum5Years += salary * Math.pow(1 + salaryGrowth, y);
     }
     const avg60MonthlySalary = sum5Years / 5;
-    const pensionMonthly = Math.min(avg60MonthlySalary * serviceYears / 50, avg60MonthlySalary * 0.70);
+    const pensionMonthly = serviceYears < 10 ? 0 : Math.min(avg60MonthlySalary * serviceYears / 50, avg60MonthlySalary * 0.70);
     const pensionAnnual = pensionMonthly * 12;
     // ปรับเงินเฟ้อเช่นกัน (บำนาญจริงๆ ไม่ปรับตามเงินเฟ้อ แต่เพื่อเทียบค่าแท้จริง)
     const adjustedPensionAnnual = adjustInflation ? pensionAnnual / inflationFactor : pensionAnnual;
@@ -1946,7 +2042,8 @@
     // Show breakdown
     const gpfPortion = adjustedAnnualExpense > 0 ? (annualWithdrawalGPF / adjustedAnnualExpense * 100).toFixed(1) : '0';
     const pensionPortion = adjustedAnnualExpense > 0 ? (adjustedPensionAnnual / adjustedAnnualExpense * 100).toFixed(1) : '0';
-    document.getElementById('irrBreakdown').innerHTML = `กบข. ${gpfPortion}% + บำนาญ ${pensionPortion}% (อายุราชการ ${serviceYears} ปี)`;
+    const serviceNote = serviceYears < 10 ? `อายุราชการ ${serviceYears} ปี — ต่ำกว่า 10 ปี รับบำเหน็จ` : `อายุราชการ ${serviceYears} ปี`;
+    document.getElementById('irrBreakdown').innerHTML = `กบข. ${gpfPortion}% + บำนาญ ${pensionPortion}% (${serviceNote})`;
     document.getElementById('irrDisclaimer').style.display = 'block';
   }
   
@@ -1976,8 +2073,9 @@
     const padL = 70, padR = 20, padT = 20, padB = 35;
     const chartW = W - padL - padR, chartH = H - padT - padB;
     
-    const xScale = (i) => padL + (i / (years - 1)) * chartW;
-    const yScale = (v) => padT + chartH - ((v - minVal) / (maxVal - minVal)) * chartH;
+    const range = (maxVal - minVal) > 1e-6 ? (maxVal - minVal) : 1;
+    const xScale = (i) => padL + (years > 1 ? (i / (years - 1)) : 0) * chartW;
+    const yScale = (v) => padT + chartH - ((v - minVal) / range) * chartH;
     
     ctx.clearRect(0, 0, W, H);
     
@@ -2040,7 +2138,7 @@
     for (let i = 0; i < years; i += step) {
       ctx.fillText('อายุ ' + (age + i), xScale(i), H - 8);
     }
-    ctx.fillText('อายุ 60', xScale(years - 1), H - 8);
+    ctx.fillText('อายุ ' + (age + years - 1), xScale(years - 1), H - 8);
     
     const last = years - 1;
     document.getElementById('mcP10').innerText = fmtM(renderBands.p10[last]) + ' ฿';
@@ -2080,16 +2178,16 @@
     let html = `<div class="heatmap-grid" style="grid-template-columns: 80px repeat(${n}, 1fr); max-width: ${80 + n * 42}px">`;
     html += `<div></div>`;
     for (let j = 0; j < n; j++) {
-      html += `<div class="heatmap-label" style="writing-mode:vertical-rl;transform:rotate(180deg);height:80px;justify-content:flex-end;font-size:.55rem">${shortNames[j]}</div>`;
+      html += `<div class="heatmap-label" style="writing-mode:vertical-rl;transform:rotate(180deg);height:80px;justify-content:flex-end;font-size:.55rem">${escapeHtml(shortNames[j])}</div>`;
     }
     
     for (let i = 0; i < n; i++) {
-      html += `<div class="heatmap-label" style="font-size:.6rem;text-align:right;padding-right:4px">${shortNames[i]}</div>`;
+      html += `<div class="heatmap-label" style="font-size:.6rem;text-align:right;padding-right:4px">${escapeHtml(shortNames[i])}</div>`;
       for (let j = 0; j < n; j++) {
         const val = correlationMatrix[i][j];
         const bg = corrColor(val);
         const textColor = Math.abs(val) > 0.5 ? '#fff' : '#94a3b8';
-        html += `<div class="heatmap-cell" style="background:${bg};color:${textColor}" title="${planMetrics[i].name} ↔ ${planMetrics[j].name}: ${val.toFixed(3)}">${val.toFixed(2)}</div>`;
+        html += `<div class="heatmap-cell" style="background:${bg};color:${textColor}" title="${escapeHtml(planMetrics[i].name)} ↔ ${escapeHtml(planMetrics[j].name)}: ${val.toFixed(3)}">${val.toFixed(2)}</div>`;
       }
     }
     
@@ -2184,6 +2282,39 @@
     return { dates, fullDates: dates, plans };
   }
 
+  async function authorizeDeviceWithPin() {
+    if (typeof GAS_URL === 'undefined' || !GAS_URL) {
+      showToast('ไม่พบ URL ของระบบหลังบ้าน (GAS_URL)', 'error');
+      return false;
+    }
+    const pin = await requestPin();
+    if (!pin) return false;
+    try {
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'register_device', deviceId: getDeviceId(), pin })
+      });
+      const result = await res.json();
+      if (result && result.success) {
+        showToast('✅ ยืนยันอุปกรณ์สำเร็จ', 'success');
+        const btn = document.getElementById('unlockPortBtn');
+        if (btn) btn.style.display = 'none';
+        return true;
+      }
+      showToast('❌ ' + (result?.error || 'PIN ไม่ถูกต้อง'), 'error');
+      return false;
+    } catch (err) {
+      showToast('❌ เชื่อมต่อเพื่อยืนยันตัวตนไม่สำเร็จ: ' + err.message, 'error');
+      return false;
+    }
+  }
+
+  async function unlockAndReloadPort() {
+    const ok = await authorizeDeviceWithPin();
+    if (ok) await loadGPFData();
+  }
+
   async function loadGPFData() {
     // 1. Direct fetch: Load real GPF historical chart dataset directly from local /data/nav_chart.json
     try {
@@ -2212,36 +2343,43 @@
       console.warn("Could not load local nav_chart.json, will try GAS or fallback:", err);
     }
 
-    // 2. Optional: Query personal portfolio from GAS if available
-    try {
-      const res = await fetch(GAS_URL + "?action=data&t=" + Date.now() + "&deviceId=" + getDeviceId());
-      const gasData = await res.json();
-      if (gasData && gasData.myPort) {
-        if (!allData && gasData.plans) {
-          allData = gasData;
-        }
-        allData.myPort = gasData.myPort;
-        let bal = 0;
-        if (allData.myPort.units && allData.plans) {
-          allData.myPort.units.forEach(u => {
-            const p = allData.plans.find(x => x.label === u.plan || x.key === u.plan);
-            if (p && (p.fullData || p.data)) { 
-              const nav = p.fullData || p.data; 
-              let lastNav = 0;
-              for (let i = nav.length - 1; i >= 0; i--) {
-                if (nav[i] > 0) { lastNav = nav[i]; break; }
+    // 2. Dual-Speed: Query personal portfolio only via action=port_only if CDN already loaded
+    if (typeof GAS_URL !== 'undefined' && GAS_URL) {
+      try {
+        const actionParam = allData ? 'port_only' : 'data';
+        const res = await fetch(GAS_URL + "?action=" + actionParam + "&t=" + Date.now() + "&deviceId=" + encodeURIComponent(getDeviceId()));
+        const gasData = await res.json();
+        const unlockBtn = document.getElementById('unlockPortBtn');
+        if (gasData && gasData.error === 'Unauthorized_Device') {
+          if (unlockBtn) unlockBtn.style.display = 'inline-flex';
+        } else if (gasData && gasData.myPort) {
+          if (unlockBtn) unlockBtn.style.display = 'none';
+          if (!allData && gasData.plans) {
+            allData = gasData;
+          }
+          allData.myPort = gasData.myPort;
+          let bal = 0;
+          if (allData.myPort.units && allData.plans) {
+            allData.myPort.units.forEach(u => {
+              const p = allData.plans.find(x => x.label === u.plan || x.key === u.plan);
+              if (p && (p.fullData || p.data)) {
+                const nav = p.fullData || p.data;
+                let lastNav = 0;
+                for (let i = nav.length - 1; i >= 0; i--) {
+                  if (nav[i] > 0) { lastNav = nav[i]; break; }
+                }
+                bal += u.units * lastNav;
               }
-              bal += u.units * lastNav; 
-            }
-          });
+            });
+          }
+          document.getElementById('currentBalance').removeAttribute('readonly');
+          if (bal > 0) {
+            document.getElementById('currentBalance').value = Math.floor(bal);
+          }
         }
-        document.getElementById('currentBalance').removeAttribute('readonly');
-        if (bal > 0) {
-          document.getElementById('currentBalance').value = Math.floor(bal);
-        }
+      } catch (e) {
+        console.log("GAS personal portfolio check skipped or offline:", e.message);
       }
-    } catch (e) {
-      console.log("GAS personal portfolio check skipped or offline:", e.message);
     }
 
     // 3. Fallback only if no data at all
@@ -2260,10 +2398,11 @@
   function renderTactical() {
     const grid = document.getElementById('tacticalGrid');
     grid.innerHTML = '';
-    
-    // Sort plans by 1-Month Momentum (highest first)
-    const sorted = [...planMetrics].sort((a, b) => b.ret1M - a.ret1M);
-    
+
+    // Filter out discontinued plans and sort by 1-Month Momentum (highest first)
+    const activePlans = planMetrics.filter(p => !p.isDiscontinued);
+    const sorted = [...activePlans].sort((a, b) => b.ret1M - a.ret1M);
+
     // AI Summary
     const summaryEl = document.getElementById('tacticalSummary');
     if (sorted.length > 0) {
@@ -2271,20 +2410,21 @@
       const worst = sorted[sorted.length - 1];
       const dates = allData.fullDates || allData.dates;
       const lastDate = dates && dates.length > 0 ? dates[dates.length - 1] : 'ไม่ทราบ';
-      const buySignals = sorted.filter(p => p.rsi < 30).length;
-      const sellSignals = sorted.filter(p => p.rsi > 70).length;
+      const signalEligible = sorted.filter(p => p.vol >= 0.02 && (!p.macd || !p.macd.isUnreliable));
+      const buySignals = signalEligible.filter(p => p.rsi < 30).length;
+      const sellSignals = signalEligible.filter(p => p.rsi > 70).length;
       summaryEl.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:0.8rem">
           <span style="font-weight:600;color:#fff"><i class="fa-solid fa-robot" style="color:var(--accent)"></i> AI สรุปภาพรวม</span>
-          <span style="font-size:.75rem;color:var(--muted);background:rgba(255,255,255,0.05);padding:0.2rem 0.5rem;border-radius:12px;"><i class="fa-regular fa-calendar"></i> NAV ล่าสุด: <b style="color:var(--cyan)">${lastDate}</b></span>
+          <span style="font-size:.75rem;color:var(--muted);background:rgba(255,255,255,0.05);padding:0.2rem 0.5rem;border-radius:12px;"><i class="fa-regular fa-calendar"></i> NAV ล่าสุด: <b style="color:var(--cyan)">${escapeHtml(lastDate)}</b></span>
         </div>
         <div style="margin-bottom:0.8rem">
           <div style="color:var(--muted);font-size:0.8rem;margin-bottom:0.2rem;">🔥 แผนที่ร้อนแรงที่สุดในรอบ 1 เดือน:</div>
-          <div style="font-weight:600;color:var(--green);font-size:1rem;padding-left:1rem;border-left:2px solid var(--green)">${best.name} <span style="font-size:0.85rem">(+${(best.ret1M*100).toFixed(2)}%)</span></div>
+          <div style="font-weight:600;color:var(--green);font-size:1rem;padding-left:1rem;border-left:2px solid var(--green)">${escapeHtml(best.name)} <span style="font-size:0.85rem">(${best.ret1M >= 0 ? '+' : ''}${fmtPct(best.ret1M)})</span></div>
         </div>
         <div style="margin-bottom:1rem">
           <div style="color:var(--muted);font-size:0.8rem;margin-bottom:0.2rem;">❄️ แผนที่อ่อนตัวที่สุด:</div>
-          <div style="font-weight:600;color:var(--red);font-size:1rem;padding-left:1rem;border-left:2px solid var(--red)">${worst.name} <span style="font-size:0.85rem">(${(worst.ret1M*100).toFixed(2)}%)</span></div>
+          <div style="font-weight:600;color:var(--red);font-size:1rem;padding-left:1rem;border-left:2px solid var(--red)">${escapeHtml(worst.name)} <span style="font-size:0.85rem">(${worst.ret1M >= 0 ? '+' : ''}${fmtPct(worst.ret1M)})</span></div>
         </div>
         <div style="display:flex;justify-content:space-between;font-size:0.8rem;color:var(--muted);border-top:1px dashed rgba(255,255,255,0.1);padding-top:0.8rem;gap:0.5rem;">
           <div style="flex:1;background:rgba(16,185,129,0.05);padding:0.5rem;border-radius:6px;text-align:center;">
@@ -2299,19 +2439,19 @@
       `;
       summaryEl.style.display = 'block';
     }
-    
-    sorted.forEach(p => {
+
+    const cards = sorted.map(p => {
       let rsiColor = '#fff';
       let badgeHtml = '';
-      
+
       let isGoldenCross = false;
       let isDeadCross = false;
       if (p.macd && p.macd.histArray && p.macd.histArray.length >= 2) {
-          const recent = p.macd.histArray.slice(-5); // last 5 days
-          for (let i = 1; i < recent.length; i++) {
-              if (recent[i-1] <= 0 && recent[i] > 0) isGoldenCross = true;
-              if (recent[i-1] >= 0 && recent[i] < 0) isDeadCross = true;
-          }
+        const recent = p.macd.histArray.slice(-5); // last 5 days
+        for (let i = 1; i < recent.length; i++) {
+          if (recent[i-1] <= 0 && recent[i] > 0) isGoldenCross = true;
+          if (recent[i-1] >= 0 && recent[i] < 0) isDeadCross = true;
+        }
       }
       // Only keep Golden/Dead cross if the current state still holds
       if (p.macd.hist <= 0) isGoldenCross = false;
@@ -2344,19 +2484,22 @@
         rsiColor = 'var(--cyan)';
         badgeHtml = '<span class="tac-badge" style="color:var(--cyan);background:rgba(6,182,212,0.15)">❄️ พักตัว / เฝ้าระวัง</span>';
       }
-      
+
       const rsiPct = Math.min(100, Math.max(0, p.rsi));
       let rsiBarColor = 'var(--cyan)';
-      if(rsiPct < 30) rsiBarColor = 'var(--green)';
-      else if(rsiPct > 70) rsiBarColor = 'var(--red)';
-      else if(rsiPct > 50) rsiBarColor = 'var(--yellow)';
-      
+      if (rsiPct < 30) rsiBarColor = 'var(--green)';
+      else if (rsiPct > 70) rsiBarColor = 'var(--red)';
+      else if (rsiPct > 50) rsiBarColor = 'var(--yellow)';
+
       let macdHtml = '';
       if (p.macd.isUnreliable) {
         macdHtml = `<span style="font-family:'Outfit'; font-weight:600; color:var(--muted)">ข้อมูลไม่พอ</span>`;
       } else {
+        const macdLabel = isGoldenCross
+          ? 'ขาขึ้น (ตัดขึ้น)'
+          : (p.macd.hist > 0 ? 'ขาขึ้น (Hist > 0)' : (isDeadCross ? 'ขาลง (ตัดลง)' : 'ขาลง (Hist < 0)'));
         macdHtml = `<span style="font-family:'Outfit'; font-weight:600; color:${p.macd.hist > 0 ? 'var(--green)' : 'var(--red)'}">
-                      ${p.macd.hist > 0 ? '<i class="fa-solid fa-arrow-up"></i> ขาขึ้น (ตัดขึ้น)' : '<i class="fa-solid fa-arrow-down"></i> ขาลง (ตัดลง)'}
+                      <i class="fa-solid ${p.macd.hist > 0 ? 'fa-arrow-up' : 'fa-arrow-down'}"></i> ${macdLabel}
                     </span>`;
       }
 
@@ -2383,37 +2526,38 @@
           </div>
         `;
       }
-      
-      grid.innerHTML += `
+
+      return `
         <div class="tac-card">
           <div class="tac-header">
-            <div class="tac-name">${p.name}</div>
+            <div class="tac-name">${escapeHtml(p.name)}</div>
             ${badgeHtml}
           </div>
-          
+
           <div class="tac-metric">
             <span style="color:var(--muted)">1-Month Momentum:</span>
             <span style="font-family:'Outfit'; font-weight:600; color:${p.ret1M >= 0 ? 'var(--green)' : 'var(--red)'}">
               ${p.ret1M > 0 ? '<i class="fa-solid fa-arrow-trend-up"></i> +' : '<i class="fa-solid fa-arrow-trend-down"></i> '}${fmtPct(p.ret1M)}
             </span>
           </div>
-          
+
           <div class="tac-metric">
             <span style="color:var(--muted)">3-Month Trend:</span>
             <span style="font-family:'Outfit'; font-weight:600; color:${p.ret3M >= 0 ? 'var(--green)' : 'var(--red)'}">
               ${p.ret3M > 0 ? '<i class="fa-solid fa-arrow-trend-up"></i> +' : '<i class="fa-solid fa-arrow-trend-down"></i> '}${fmtPct(p.ret3M)}
             </span>
           </div>
-          
+
           <div class="tac-metric" style="margin-top:0.8rem; border-top:1px solid rgba(255,255,255,0.05); padding-top:0.8rem">
             <span style="color:var(--muted)">MACD Signal:</span>
             ${macdHtml}
           </div>
-          
+
           ${rsiHtml}
         </div>
       `;
     });
+    grid.innerHTML = cards.join('');
   }
   
   async function runFullAnalysis() {
@@ -2426,84 +2570,87 @@
     const style = document.getElementById('investmentStyle').value;
     const swapsUsed = parseInt(document.getElementById('swapsUsed').value) || 0;
     const startServiceAge = parseInt(document.getElementById('startServiceAge').value) || 25;
-    
-    if (isNaN(age) || isNaN(balance) || isNaN(salary) || isNaN(memberRate) || isNaN(salaryGrowth) || isNaN(risk)) { alert("กรุณากรอกข้อมูลให้ครบถ้วน"); return; }
-    if (startServiceAge > age) { alert("อายุที่เริ่มรับราชการต้องน้อยกว่าหรือเท่ากับอายุปัจจุบัน"); return; }
-    if (!allData || !allData.plans) { alert('กำลังโหลดข้อมูล กรุณารอสักครู่...'); return; }
+
+    if (isNaN(age) || isNaN(balance) || isNaN(salary) || isNaN(memberRate) || isNaN(salaryGrowth) || isNaN(risk)) {
+      showToast('กรุณากรอกข้อมูลให้ครบถ้วน', 'error'); return;
+    }
+    if (age < 18 || age > 59) { showToast('กรุณากรอกอายุระหว่าง 18–59 ปี', 'error'); return; }
+    if (balance < 0) { showToast('ยอดเงิน กบข. ต้องไม่ติดลบ', 'error'); return; }
+    if (salary <= 0) { showToast('เงินเดือนปัจจุบันต้องมากกว่า 0', 'error'); return; }
+    if (memberRate < 0.03 || memberRate > 0.30) { showToast('อัตราสะสมต้องอยู่ระหว่าง 3%–30%', 'error'); return; }
+    if (salaryGrowth < 0 || salaryGrowth > 0.15) { showToast('อัตราเงินเดือนขึ้นต้องอยู่ระหว่าง 0%–15%', 'error'); return; }
+    if (swapsUsed < 0 || swapsUsed > 12) { showToast('จำนวนครั้งสับเปลี่ยนแผนต้องอยู่ระหว่าง 0–12 ครั้ง', 'error'); return; }
+    if (startServiceAge > age) { showToast('อายุที่เริ่มรับราชการต้องน้อยกว่าหรือเท่ากับอายุปัจจุบัน', 'error'); return; }
+    if (!allData || !allData.plans) { showToast('กำลังโหลดข้อมูล กรุณารอสักครู่...', 'error'); return; }
 
     const loading = document.getElementById('loading');
     const progress = document.getElementById('progressFill');
     const loadText = document.getElementById('loadingText');
-    
+
     try {
-    loading.style.display = 'flex';
-    
-    await delay(100);
-    loadText.innerText = 'PHASE 1: คำนวณ Risk Metrics ทุกแผน...';
-    progress.style.width = '15%';
-    await delay(300);
-    
-    planMetrics = computeAllMetrics(allData);
-    
-    progress.style.width = '35%';
-    loadText.innerText = 'PHASE 2: AI Optimization...';
-    await delay(400);
-    
-    analysisResult = generateRecommendation(age, risk, style);
-    
-    progress.style.width = '55%';
-    loadText.innerText = 'PHASE 3: Monte Carlo Simulation (10,000 paths)...';
-    await delay(300);
-    
-    let m = analysisResult.type === 'mix' ? analysisResult.metrics : analysisResult.plan;
-    let initialEq = analysisResult.equityTarget !== undefined ? analysisResult.equityTarget : (m.eqTarget !== undefined ? m.eqTarget : getEquityTarget(age));
-    
-    // === FIX #13: Tactical Monte Carlo Baseline ===
-    // If tactical, use the user's natural Strategic baseline for the 22-year Monte Carlo projection
-    // because tactical portfolios are short-term and shouldn't be projected for 22 years.
-    if (analysisResult.isTactical || analysisResult.isSniper) {
-        const strategicBaseline = generateRecommendation(age, risk, 'mixed');
+      loading.style.display = 'flex';
+
+      loadText.innerText = 'PHASE 1: คำนวณ Risk Metrics ทุกแผน...';
+      progress.style.width = '15%';
+      await delay(30);
+
+      planMetrics = computeAllMetrics(allData);
+
+      progress.style.width = '35%';
+      loadText.innerText = 'PHASE 2: AI Optimization...';
+      await delay(30);
+
+      analysisResult = generateRecommendation(age, risk, style);
+
+      progress.style.width = '55%';
+      loadText.innerText = 'PHASE 3: Monte Carlo Simulation (10,000 paths)...';
+      await delay(30);
+
+      let m = analysisResult.type === 'mix' ? analysisResult.metrics : analysisResult.plan;
+      let initialEq = analysisResult.equityTarget !== undefined ? analysisResult.equityTarget : (m.eqTarget !== undefined ? m.eqTarget : getEquityTarget(age));
+
+      // === FIX #13: Tactical Monte Carlo Baseline ===
+      if (analysisResult.isTactical || analysisResult.isSniper) {
+        const strategicBaseline = generateRecommendation(age, risk, 'strategic');
         m = strategicBaseline.type === 'mix' ? strategicBaseline.metrics : strategicBaseline.plan;
         initialEq = strategicBaseline.equityTarget !== undefined ? strategicBaseline.equityTarget : (m.eqTarget !== undefined ? m.eqTarget : getEquityTarget(age));
-    }
-    
-    // FIX: Pass riskMultiplier and maxEquity so Glide Path stays consistent with user's risk profile
-    const mcRiskMult = { 5: 0.3, 10: 0.6, 20: 1.0, 35: 1.2, 50: 1.5 }[risk] || 1.0;
-    const mcMaxEq = risk >= 50 ? 1.0 : 0.85;
-    
-    // FIX: CAGR Shrinkage (0.5 * Historical + 0.5 * Long-term Assumption)
-    const longTermMu = initialEq * 0.065 + (1 - initialEq) * 0.02;
-    const shrunkCagr = 0.5 * m.cagr + 0.5 * longTermMu;
+      }
 
-    const mcResult = monteCarloSim(balance, salary, memberRate, salaryGrowth, analysisResult.yearsToRetire, shrunkCagr, m.vol, 10000, age, initialEq, mcRiskMult, mcMaxEq);
-    mcResult.shrunkCagr = shrunkCagr;
-    mcResult.longTermMu = longTermMu;
-    mcResult.historicalCagr = m.cagr;
-    
-    progress.style.width = '80%';
-    loadText.innerText = 'PHASE 4: สร้างกราฟและ Heatmap...';
-    await delay(300);
-    
-    renderMetricsTable();
-    renderRecommendation(analysisResult, balance, salary, memberRate, salaryGrowth, mcResult, swapsUsed);
-    // Removed successRate override here, now handled dynamically in monteCarloSim
-    const adjustInflation = document.getElementById('adjustInflation').checked;
-    const inflationRate = 0.03;
-    currentMcResult = mcResult;
-    currentAge = age;
-    renderMonteCarlo(mcResult, age, adjustInflation, inflationRate);
-    renderHeatmap();
-    renderTactical();
-    
-    progress.style.width = '100%';
-    loadText.innerText = 'COMPLETE ✓';
-    await delay(500);
-    loading.style.display = 'none';
-    
-    switchMainTab('metrics');
+      const mcRiskMult = { 5: 0.3, 10: 0.6, 20: 1.0, 35: 1.2, 50: 1.5 }[risk] || 1.0;
+      const mcMaxEq = risk >= 50 ? 1.0 : 0.85;
+
+      // FIX: CAGR Shrinkage (0.5 * Historical + 0.5 * Long-term Assumption)
+      const longTermMu = initialEq * 0.065 + (1 - initialEq) * 0.02;
+      const shrunkCagr = 0.5 * m.cagr + 0.5 * longTermMu;
+
+      const mcResult = monteCarloSim(balance, salary, memberRate, salaryGrowth, analysisResult.yearsToRetire, shrunkCagr, m.vol, 10000, age, initialEq, mcRiskMult, mcMaxEq);
+      mcResult.shrunkCagr = shrunkCagr;
+      mcResult.longTermMu = longTermMu;
+      mcResult.historicalCagr = m.cagr;
+
+      progress.style.width = '80%';
+      loadText.innerText = 'PHASE 4: สร้างกราฟและ Heatmap...';
+      await delay(30);
+
+      renderMetricsTable();
+      renderRecommendation(analysisResult, balance, salary, memberRate, salaryGrowth, mcResult, swapsUsed);
+      const adjustInflation = document.getElementById('adjustInflation').checked;
+      const inflationRate = 0.03;
+      currentMcResult = mcResult;
+      currentAge = age;
+      renderMonteCarlo(mcResult, age, adjustInflation, inflationRate);
+      renderHeatmap();
+      renderTactical();
+
+      progress.style.width = '100%';
+      loadText.innerText = 'COMPLETE ✓';
+      await delay(60);
+      loading.style.display = 'none';
+
+      switchMainTab('metrics');
     } catch (e) {
       console.error(e);
-      alert("เกิดข้อผิดพลาดในการคำนวณ: " + e.message);
+      showToast('เกิดข้อผิดพลาดในการคำนวณ: ' + e.message, 'error');
       loading.style.display = 'none';
     }
   }
@@ -2543,83 +2690,103 @@
     chatFab.addEventListener('click', toggleChat);
     closeBtn.addEventListener('click', toggleChat);
 
-    function escapeHTML(str) {
-        return str.replace(/[&<>'"]/g, 
-            tag => ({
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                "'": '&#39;',
-                '"': '&quot;'
-            }[tag] || tag)
-        );
-    }
-
     function appendMessage(sender, text) {
         const msgDiv = document.createElement('div');
         msgDiv.classList.add('message');
         msgDiv.classList.add(sender === 'user' ? 'user-message' : 'ai-message');
-        
-        let safeText = escapeHTML(text);
+
+        let safeText = escapeHtml(text);
         // Simple markdown parsing for newlines and **bold** text
         let formattedText = safeText.replace(/\n/g, '<br>');
         formattedText = formattedText.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-        
+
         msgDiv.innerHTML = formattedText;
-        
+
         chatMessages.appendChild(msgDiv);
         chatMessages.scrollTop = chatMessages.scrollHeight;
+        return msgDiv;
     }
 
-        window.aiChatHistory = [];
+    window.aiChatHistory = [];
+    let isSending = false;
 
-    function handleSend() {
+    async function handleSend() {
         const text = chatInput.value.trim();
-        if (!text) return;
+        if (!text || isSending) return;
+        isSending = true;
+        sendBtn.disabled = true;
 
         appendMessage('user', text);
         chatInput.value = '';
-        appendMessage('ai', '⏳ กำลังประมวลผล...');
-        
+        const loadingEl = appendMessage('ai', '⏳ กำลังประมวลผล...');
+
         // Prepare history payload (last 6 messages = 3 turns)
         const historyPayload = window.aiChatHistory.slice(-6);
         window.aiChatHistory.push({ role: 'user', text: text });
-        
+
+        const finish = () => {
+          isSending = false;
+          sendBtn.disabled = false;
+        };
+
         if (typeof google !== 'undefined' && google.script) {
             google.script.run
               .withSuccessHandler(function(response) {
-                  chatMessages.lastChild.remove();
+                  loadingEl.remove();
                   appendMessage('ai', response);
-                  window.aiChatHistory.push({ role: 'model', text: response });
+                  window.aiChatHistory.push({ role: 'ai', text: response });
+                  finish();
               })
               .withFailureHandler(function(error) {
-                  chatMessages.lastChild.remove();
+                  loadingEl.remove();
                   appendMessage('ai', '❌ เกิดข้อผิดพลาด: ' + error.message);
+                  finish();
               })
               .fetchAiResponse(text, historyPayload);
-        } else {
-            // === Cloudflare / External Hosting Mode ===
-            const scriptUrl = typeof GAS_URL !== 'undefined' ? GAS_URL : 'https://script.google.com/macros/s/AKfycbzlJ-0h4z96CmQx2Ii3yN3RYdO-V8uh2PpLc9VEnfPfYHZN__oV-Rzy7uWseLT52Whw/exec';
-            
-            fetch(scriptUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'ai_chat', message: text, history: historyPayload, deviceId: getDeviceId() })
-            })
-            .then(res => res.json())
-            .then(data => {
-                chatMessages.lastChild.remove();
-                if (data.response) {
-                    appendMessage('ai', data.response);
-                    window.aiChatHistory.push({ role: 'model', text: data.response });
-                } else if (data.error) {
-                    appendMessage('ai', '❌ ' + data.error);
+            return;
+        }
+
+        // === Cloudflare / External Hosting Mode ===
+        if (typeof GAS_URL === 'undefined' || !GAS_URL) {
+            loadingEl.remove();
+            appendMessage('ai', '❌ ไม่พบการตั้งค่า GAS_URL กรุณาตรวจสอบไฟล์ config.js');
+            finish();
+            return;
+        }
+
+        const sendPost = () => fetch(GAS_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'ai_chat', message: text, history: historyPayload, deviceId: getDeviceId() })
+        }).then(res => res.json());
+
+        try {
+            let data = await sendPost();
+            if (data && data.error === 'Unauthorized_Device') {
+                const unlocked = await authorizeDeviceWithPin();
+                if (unlocked) {
+                    data = await sendPost();
+                } else {
+                    loadingEl.remove();
+                    appendMessage('ai', '🔒 กรุณายืนยันอุปกรณ์ด้วย PIN ก่อนใช้งาน AI Chat');
+                    finish();
+                    return;
                 }
-            })
-            .catch(error => {
-                chatMessages.lastChild.remove();
-                appendMessage('ai', '❌ ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ได้: ' + error.message);
-            });
+            }
+            loadingEl.remove();
+            if (data && data.response) {
+                appendMessage('ai', data.response);
+                window.aiChatHistory.push({ role: 'ai', text: data.response });
+            } else if (data && data.error) {
+                appendMessage('ai', '❌ ' + data.error);
+            } else {
+                appendMessage('ai', '❌ ไม่ได้รับการตอบกลับจากเซิร์ฟเวอร์');
+            }
+        } catch (error) {
+            loadingEl.remove();
+            appendMessage('ai', '❌ ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ได้: ' + error.message);
+        } finally {
+            finish();
         }
     }
 
