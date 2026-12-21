@@ -343,4 +343,53 @@ assert.ok(publicHtml.includes('กราฟมูลค่าพอร์ต vs 
 assert.ok(publicHtml.includes("label: 'ต้นทุนสะสม'"), 'Cost basis dataset must be rendered on growth chart');
 console.log('✓ [Test 13] Dual-speed port_only fallback & dual-line growth chart verified');
 
+// [Test 14] calcCostAtDate: monotonic clean stepped cost curve (immune to dirty snapshot.cost)
+const mCost = sandbox.getEffectivePortfolioMetrics({
+  startingCost: 117008.99,
+  totalContrib: 10000, // includes 2000 pre-65 + 8000 active era
+  contribs: [
+    { date: '01/2564', amount: 2000 },
+    { date: '07/2569', amount: 3000 },
+    { date: '10/2569', amount: 5000 }
+  ]
+});
+const cBefore = sandbox.calcCostAtDate(mCost, 'active', new Date(2026, 6, 1).getTime());
+const cMid = sandbox.calcCostAtDate(mCost, 'active', new Date(2026, 7, 1).getTime());
+const cEnd = sandbox.calcCostAtDate(mCost, 'active', new Date(2026, 11, 15).getTime());
+const cLifeEnd = sandbox.calcCostAtDate(mCost, 'lifetime', new Date(2026, 11, 15).getTime());
+assert.strictEqual(Number(cBefore.toFixed(2)), 117008.99, 'Before 07/2569 contrib -> base only');
+assert.strictEqual(Number(cMid.toFixed(2)), 120008.99, 'After 07/2569 contrib -> base + 3000');
+assert.strictEqual(Number(cEnd.toFixed(2)), Number(mCost.activeCost.toFixed(2)), 'End matches activeCost without pre-65 double count');
+assert.strictEqual(Number(cLifeEnd.toFixed(2)), Number(mCost.lifetimeCost.toFixed(2)), 'Lifetime end matches lifetimeCost');
+assert.ok(cBefore <= cMid && cMid <= cEnd, 'Cost curve must be monotonically non-decreasing');
+console.log('✓ [Test 14] calcCostAtDate clean stepped curve & dual-mode parity verified');
+
+// [Test 15] filterContinuousSnapshots: removes multi-year seed gap (e.g. 2021-12-31 -> 2026-07-07)
+const gappedSnaps = [
+  { date: new Date(2021, 11, 31).getTime(), value: 117008.99 },
+  { date: new Date(2026, 6, 7).getTime(), value: 330000 },
+  { date: new Date(2026, 7, 13).getTime(), value: 335000 },
+  { date: new Date(2026, 11, 15).getTime(), value: 340000 }
+];
+const continuous = sandbox.filterContinuousSnapshots(gappedSnaps, 90);
+assert.strictEqual(continuous.length, 3, 'Must drop the 2021 seed point across the 4.5-year gap');
+assert.strictEqual(continuous[0].value, 330000);
+assert.strictEqual(sandbox.filterContinuousSnapshots(gappedSnaps.slice(0, 2), 90).length, 2, 'Must keep both if only 2 snaps exist');
+console.log('✓ [Test 15] filterContinuousSnapshots seed-gap removal verified');
+
+// [Test 16] Parity between XIRR 1M/6M and Snapshot 1M/6M using getValuationDate + findClosestSnapshot
+const valDate = sandbox.getValuationDate({ endDate: '2026-12-15' });
+const valMs = valDate.getTime();
+const t1m = new Date(valDate.getFullYear(), valDate.getMonth() - 1, valDate.getDate()).getTime();
+const paritySnaps = [
+  { date: new Date(2026, 10, 14).getTime(), value: 340000 },
+  { date: new Date(2026, 10, 20).getTime(), value: 342000 }
+];
+const sPicked = sandbox.findClosestSnapshot(paritySnaps, t1m, 7);
+assert.strictEqual(sPicked.value, 340000, 'Must pick 2026-11-14 (1 day away from 2026-11-15)');
+const dParity = sandbox.calcModifiedDietz(sPicked.value, 340090.73, mCost.activeCashflows, sPicked.date, valMs);
+assert.ok(isFinite(dParity.pct) && dParity.profit > 0);
+assert.ok(publicHtml.includes('(ตั้งแต่ปี 65)'), 'XIRR header must clarify (ตั้งแต่ปี 65)');
+console.log('✓ [Test 16] 1M/6M valuation date & snapshot lookup parity verified');
+
 console.log('ALL GPFNAV69 DUAL-PNL TESTS PASSED SUCCESSFULLY!');

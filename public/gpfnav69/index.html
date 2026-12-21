@@ -415,7 +415,7 @@
                 <div style="display:flex; align-items:center; gap:6px;">
                   <span style="font-size:14px; margin-top:-2px;">📈</span>
                   <div style="font-size:12px; font-weight:800; color:#58a6ff; letter-spacing:-0.3px;">
-                    อัตราผลตอบแทนเฉลี่ยต่อปี</div>
+                    อัตราผลตอบแทนเฉลี่ยต่อปี <span style="font-size:10px; font-weight:500; color:var(--muted);">(ตั้งแต่ปี 65)</span></div>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px;">
                   <div id="overall-xirr-val" style="font-size:16px; font-weight:800;">-</div>
@@ -1112,6 +1112,7 @@
     // ─── Unified Portfolio Metrics (Single Source of Truth สำหรับ PnL, XIRR, Dietz) ───
     function getEffectivePortfolioMetrics(port) {
       const contribsActiveEraList = [];
+      const activeContribs = [];
       let contribsActiveEra = 0;
       let contribsBefore65 = 0;
 
@@ -1137,9 +1138,14 @@
             contribsActiveEra += amt;
             if (m >= 1 && m <= 12) {
               const yrCE = yrBE - 543;
+              const cfDate = new Date(yrCE, m - 1, CONTRIB_DAY);
               contribsActiveEraList.push({
-                date: new Date(yrCE, m - 1, CONTRIB_DAY),
+                date: cfDate,
                 amount: -amt
+              });
+              activeContribs.push({
+                date: cfDate,
+                amount: amt
               });
             }
           } else if (yrBE > 0 && yrBE < 2565) {
@@ -1147,6 +1153,8 @@
           }
         });
       }
+
+      activeContribs.sort((a, b) => a.date.getTime() - b.date.getTime());
 
       const rawTotalContrib = (port && port.totalContrib != null) ? (parseFloat(port.totalContrib) || 0) : contribsActiveEra;
       const effectiveNewContrib = (contribsBefore65 > 0) ? contribsActiveEra : rawTotalContrib;
@@ -1172,8 +1180,63 @@
         activeCost,
         lifetimeBase,
         lifetimeCost,
-        activeCashflows
+        activeCashflows,
+        activeContribs
       };
+    }
+
+    function getValuationDate(dataObj) {
+      const now = new Date();
+      const parsedEnd = dataObj && dataObj.endDate ? parseDateDMY(dataObj.endDate) : null;
+      if (!parsedEnd) return now;
+      const endOfDay = new Date(parsedEnd.getFullYear(), parsedEnd.getMonth(), parsedEnd.getDate(), 23, 59, 59, 999);
+      return endOfDay.getTime() <= now.getTime() ? endOfDay : now;
+    }
+
+    function findClosestSnapshot(snaps, targetMs, maxWindowDays = 7) {
+      if (!Array.isArray(snaps) || snaps.length === 0 || !isFinite(targetMs)) return null;
+      const maxDiff = maxWindowDays * 24 * 60 * 60 * 1000;
+      let bestSnap = null;
+      let bestDiff = Infinity;
+      for (let i = 0; i < snaps.length; i++) {
+        const s = snaps[i];
+        if (!s || !isFinite(s.date)) continue;
+        const diff = Math.abs(s.date - targetMs);
+        if (diff <= maxDiff && diff < bestDiff) {
+          bestDiff = diff;
+          bestSnap = s;
+        }
+      }
+      return bestSnap;
+    }
+
+    function calcCostAtDate(metrics, mode, dateMs) {
+      if (!metrics) return 0;
+      const base = (mode === 'lifetime') ? metrics.lifetimeBase : metrics.activeBase;
+      if (!Array.isArray(metrics.activeContribs) || metrics.activeContribs.length === 0) {
+        return (metrics.contribsBefore65 === 0) ? (base + (metrics.effectiveNewContrib || 0)) : base;
+      }
+      let contribSum = 0;
+      for (let i = 0; i < metrics.activeContribs.length; i++) {
+        const c = metrics.activeContribs[i];
+        if (c.date.getTime() <= dateMs) {
+          contribSum += c.amount;
+        }
+      }
+      return base + contribSum;
+    }
+
+    function filterContinuousSnapshots(sortedAscSnaps, maxGapDays = 90) {
+      if (!Array.isArray(sortedAscSnaps) || sortedAscSnaps.length <= 2) return sortedAscSnaps || [];
+      const maxGapMs = maxGapDays * 24 * 60 * 60 * 1000;
+      for (let i = sortedAscSnaps.length - 1; i >= 1; i--) {
+        if (sortedAscSnaps[i].date - sortedAscSnaps[i - 1].date > maxGapMs) {
+          const tail = sortedAscSnaps.slice(i);
+          if (tail.length >= 2) return tail;
+          // หากจุดสุดท้ายห่างจุดเดียว ให้ข้ามไปตรวจช่องว่างใหญ่ก่อนหน้า (เช่น จุดตั้งต้นปี 2564)
+        }
+      }
+      return sortedAscSnaps;
     }
 
     // ─── Modified Dietz Return (ใช้ strict > startMs ป้องกันนับกระแสเงินสดซ้ำ) ───
@@ -1328,9 +1391,7 @@
       }
 
       const firstDate = allCashflows[0].date;
-      const now = new Date();
-      const parsedEnd = allData && allData.endDate ? parseDateDMY(allData.endDate) : null;
-      const asOfDate = (parsedEnd && parsedEnd.getTime() <= now.getTime()) ? parsedEnd : now;
+      const asOfDate = getValuationDate(allData);
       const asOfMs = asOfDate.getTime();
       const overallCashflows = [...allCashflows, { date: asOfDate, amount: totalValue }];
       const overallXirr = calcXIRR(overallCashflows, 0.05);
@@ -1362,16 +1423,10 @@
       // ดึงมูลค่าพอร์ตย้อนหลัง พร้อมวันที่จริงของ snapshot เพื่อไม่ให้เกิดความคลาดเคลื่อนของ cashflow
       const getHistVal = (tDate) => {
         const targetMs = tDate.getTime();
-        // 1. หา Snapshot ที่ใกล้เคียงที่สุด (ไม่เกิน 7 วัน)
-        const closestSnap = snaps.reduce((closest, snap) => {
-          const diff = Math.abs(snap.date - targetMs);
-          if (diff <= 7 * dayMs && diff < closest.diff) {
-            return { snap: snap, diff: diff };
-          }
-          return closest;
-        }, { snap: null, diff: Infinity });
-        if (closestSnap.snap) {
-          return { value: closestSnap.snap.value, date: new Date(closestSnap.snap.date) };
+        // 1. หา Snapshot ที่ใกล้เคียงที่สุด (ไม่เกิน 7 วัน) ใช้ฟังก์ชันเดียวกับกล่อง 1W/1M/3M/6M
+        const closestSnap = findClosestSnapshot(snaps, targetMs, 7);
+        if (closestSnap) {
+          return { value: closestSnap.value, date: new Date(closestSnap.date) };
         }
 
         // 2. ถ้าไม่มี ให้หา Snapshot ก่อนหน้า และ หลัง วันที่ต้องการ เพื่อทำ Interpolation
@@ -1956,6 +2011,114 @@
         }
         window.globalTotalCost = activeCost;
       }
+
+      if (port.snapshots && port.snapshots.length > 0 && window.Chart) {
+        renderPortfolioChart(port, totalValue, metrics);
+      }
+    }
+
+    function renderPortfolioChart(port, totalValue, metrics) {
+      if (!port || !Array.isArray(port.snapshots) || port.snapshots.length === 0 || !window.Chart) return;
+      const sortedAsc = [...port.snapshots].sort((a, b) => a.date - b.date);
+      const continuousSnaps = filterContinuousSnapshots(sortedAsc, 90);
+
+      let finalSnaps = continuousSnaps;
+      if (continuousSnaps.length > 60) {
+        const step = Math.ceil(continuousSnaps.length / 60);
+        finalSnaps = continuousSnaps.filter((s, i) => i % step === 0 || i === continuousSnaps.length - 1);
+      }
+
+      const chartDataDates = [];
+      const chartDataValues = [];
+      const chartDataCosts = [];
+
+      finalSnaps.forEach(s => {
+        const d = new Date(s.date);
+        chartDataDates.push(`${d.getDate()}/${d.getMonth() + 1}`);
+        chartDataValues.push(s.value);
+        // คำนวณเส้นต้นทุนสะสมใหม่จากฐานที่เลือก + เงินนำส่งปี 65+ (ไม่ใช้ s.cost เก่าที่อาจปนกันหลายโหมด/นับซ้ำ)
+        chartDataCosts.push(calcCostAtDate(metrics, currentPnlMode, s.date));
+      });
+
+      const asOfDate = getValuationDate(allData);
+      const asOfMs = asOfDate.getTime();
+      const lastSnap = finalSnaps[finalSnaps.length - 1];
+      if (lastSnap && totalValue > 0) {
+        const lastSnapDay = new Date(lastSnap.date).toDateString();
+        const asOfDay = asOfDate.toDateString();
+        if (lastSnapDay !== asOfDay || Math.abs(lastSnap.value - totalValue) > 0.01) {
+          chartDataDates.push('วันนี้');
+          chartDataValues.push(totalValue);
+          chartDataCosts.push(window.globalTotalCost || calcCostAtDate(metrics, currentPnlMode, asOfMs));
+        }
+      }
+
+      if (chartDataDates.length <= 1) return;
+
+      const container = document.getElementById('chart-container');
+      if (!container) return;
+      container.style.display = 'block';
+      const portCanvas = document.getElementById('portChart');
+      if (!portCanvas) return;
+      if (window._portChartInstance) {
+        try { window._portChartInstance.destroy(); } catch (e) {}
+        window._portChartInstance = null;
+      }
+      const allChartNums = [...chartDataValues, ...chartDataCosts].filter(v => typeof v === 'number' && isFinite(v) && v > 0);
+      const yMin = allChartNums.length ? Math.min(...allChartNums) * 0.99 : 0;
+      const yMax = allChartNums.length ? Math.max(...allChartNums) * 1.01 : undefined;
+      const ctx = portCanvas.getContext('2d');
+      window._portChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: chartDataDates,
+          datasets: [
+            {
+              label: 'มูลค่าพอร์ต',
+              data: chartDataValues,
+              borderColor: '#58a6ff',
+              backgroundColor: 'rgba(88, 166, 255, 0.12)',
+              borderWidth: 2,
+              pointRadius: 0,
+              pointHoverRadius: 4,
+              fill: true,
+              tension: 0.2
+            },
+            {
+              label: 'ต้นทุนสะสม',
+              data: chartDataCosts,
+              borderColor: '#f0b429',
+              backgroundColor: 'transparent',
+              borderWidth: 1.5,
+              borderDash: [4, 4],
+              pointRadius: 0,
+              pointHoverRadius: 3,
+              fill: false,
+              spanGaps: true,
+              tension: 0.1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: function (context) {
+                  return context.raw != null ? `${context.dataset.label}: ${formatMoney(context.raw)} ฿` : null;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { display: true, grid: { display: false, drawBorder: false }, ticks: { color: '#8b949e', font: { size: 9 }, maxTicksLimit: 6 } },
+            y: { display: false, min: yMin, max: yMax }
+          },
+          interaction: { intersect: false, mode: 'index' },
+        }
+      });
     }
 
     function initDashboard() {
@@ -2130,11 +2293,18 @@
         snap1dEl.innerHTML = `<span style="color:var(--muted); margin-right:4px;">1D <span style="font-size:9px; font-weight:normal;">(NAV)</span></span> <div><span style="color:${valColor}; font-size:14px; font-weight:600; margin-right:4px;">${valSign}${formatMoney(direct1D.profit)}฿</span><span style="color:${pctColor}; font-size:11px; font-weight:500;">(${pctSign}${direct1D.pct.toFixed(2)}%)</span></div>`;
       }
 
-      // Calculate Historical Snapshot PnL
+      // Calculate Historical Snapshot PnL (ใช้วันอ้างอิง asOfDate เดียวกับกล่อง XIRR เพื่อให้ตัวเลข 1M/6M ตรงกัน 100%)
       if (port.snapshots && port.snapshots.length > 0) {
-        const now = new Date().getTime();
+        const asOfDate = getValuationDate(allData);
+        const asOfMs = asOfDate.getTime();
         const dayMs = 24 * 60 * 60 * 1000;
-        const periods = { '1d': 1, '1w': 7, '1m': 30, '3m': 90, '6m': 180 };
+        const periodConfigs = {
+          '1d': { days: 1, getTarget: () => new Date(asOfMs - 1 * dayMs) },
+          '1w': { days: 7, getTarget: () => new Date(asOfMs - 7 * dayMs) },
+          '1m': { days: 30, getTarget: () => new Date(asOfDate.getFullYear(), asOfDate.getMonth() - 1, asOfDate.getDate()) },
+          '3m': { days: 90, getTarget: () => new Date(asOfDate.getFullYear(), asOfDate.getMonth() - 3, asOfDate.getDate()) },
+          '6m': { days: 180, getTarget: () => new Date(asOfDate.getFullYear(), asOfDate.getMonth() - 6, asOfDate.getDate()) }
+        };
 
         // Sort descending
         const snaps = [...port.snapshots].sort((a, b) => b.date - a.date);
@@ -2142,25 +2312,27 @@
         // ใช้ cashflow ชุดเดียวจาก getEffectivePortfolioMetrics (ไม่นับซ้ำก่อนปี 65)
         const allCashflows = metrics.activeCashflows;
 
-        for (let p in periods) {
+        for (let p in periodConfigs) {
           if (p === '1d' && direct1D) continue;
-          const targetTime = now - (periods[p] * dayMs);
+          const cfg = periodConfigs[p];
+          const targetDate = cfg.getTarget();
+          const targetTime = targetDate.getTime();
 
           let snap;
           if (p === '1d') {
-            // For 1D, find the most recent snapshot with a different value (last trading day)
-            // bounded by 7 days
-            snap = snaps.find(s => Math.abs(s.value - totalValue) > 0.01 && s.date >= now - (7 * dayMs));
+            snap = snaps.find(s => Math.abs(s.value - totalValue) > 0.01 && s.date >= asOfMs - (7 * dayMs));
             if (!snap) snap = snaps.find(s => s.date <= targetTime + (12 * 60 * 60 * 1000));
           } else {
-            snap = snaps.find(s => s.date <= targetTime + (12 * 60 * 60 * 1000));
+            // ใช้ findClosestSnapshot (±7 วัน) ให้ตรงกับ renderXIRRs ก่อน แล้วค่อย fallback ไปแถวก่อนหน้า
+            snap = findClosestSnapshot(snaps, targetTime, 7);
+            if (!snap) snap = snaps.find(s => s.date <= targetTime + (12 * 60 * 60 * 1000));
           }
 
           const el = document.getElementById('snap-' + p);
           if (el) {
             if (snap) {
-              // Modified Dietz Return Calculation (strict > startMs)
-              const dietz = calcModifiedDietz(snap.value, totalValue, allCashflows, snap.date, now);
+              // Modified Dietz Return Calculation (strict > startMs, จบที่ asOfMs เดียวกับ renderXIRRs)
+              const dietz = calcModifiedDietz(snap.value, totalValue, allCashflows, snap.date, asOfMs);
               const absoluteProfit = dietz.profit;
               const dietzPct = dietz.pct;
 
@@ -2175,12 +2347,12 @@
               else if (dietzPct < -0.01) { pctColor = '#f44336'; }
 
               let label = p.toUpperCase();
-              const diffDays = Math.round((now - snap.date) / dayMs);
+              const diffDays = Math.round((asOfMs - snap.date) / dayMs);
 
               if (p === '1d') {
                 if (diffDays > 1) label = `1D <span style="font-size:9px; font-weight:normal;">(ย้อน ${diffDays} วัน)</span>`;
               } else {
-                const periodDays = periods[p];
+                const periodDays = cfg.days;
                 if (Math.abs(diffDays - periodDays) > (periodDays * 0.5)) {
                   label = `${p.toUpperCase()} <span style="font-size:9px; font-weight:normal;">(อิงข้อมูล ${diffDays} วันก่อน)</span>`;
                 }
@@ -2192,103 +2364,7 @@
             }
           }
         }
-        // Render Dual-Line Portfolio Growth Chart (มูลค่าพอร์ต vs ต้นทุนสะสม)
-        const chartDataDates = [];
-        const chartDataValues = [];
-        const chartDataCosts = [];
-        const chartSnaps = [...snaps].reverse();
-
-        let finalSnaps = chartSnaps;
-        if (chartSnaps.length > 60) {
-          const step = Math.ceil(chartSnaps.length / 60);
-          finalSnaps = chartSnaps.filter((s, i) => i % step === 0 || i === chartSnaps.length - 1);
-        }
-
-        finalSnaps.forEach(s => {
-          const d = new Date(s.date);
-          chartDataDates.push(`${d.getDate()}/${d.getMonth() + 1}`);
-          chartDataValues.push(s.value);
-          chartDataCosts.push(s.cost > 0 ? s.cost : null);
-        });
-
-        // เพิ่มจุดล่าสุดวันนี้ถ้าต่างจาก snapshot สุดท้าย
-        const lastSnap = finalSnaps[finalSnaps.length - 1];
-        if (lastSnap && totalValue > 0) {
-          const lastSnapDay = new Date(lastSnap.date).toDateString();
-          const todayDay = new Date().toDateString();
-          if (lastSnapDay !== todayDay || Math.abs(lastSnap.value - totalValue) > 0.01) {
-            chartDataDates.push('วันนี้');
-            chartDataValues.push(totalValue);
-            chartDataCosts.push(window.globalTotalCost || metrics.activeCost);
-          }
-        }
-
-        if (chartDataDates.length > 1 && window.Chart) {
-          const container = document.getElementById('chart-container');
-          if (container) {
-            container.style.display = 'block';
-            const portCanvas = document.getElementById('portChart');
-            if (window._portChartInstance) {
-              try { window._portChartInstance.destroy(); } catch (e) {}
-              window._portChartInstance = null;
-            }
-            const allChartNums = [...chartDataValues, ...chartDataCosts].filter(v => typeof v === 'number' && isFinite(v) && v > 0);
-            const yMin = allChartNums.length ? Math.min(...allChartNums) * 0.99 : 0;
-            const yMax = allChartNums.length ? Math.max(...allChartNums) * 1.01 : undefined;
-            const ctx = portCanvas.getContext('2d');
-            window._portChartInstance = new Chart(ctx, {
-              type: 'line',
-              data: {
-                labels: chartDataDates,
-                datasets: [
-                  {
-                    label: 'มูลค่าพอร์ต',
-                    data: chartDataValues,
-                    borderColor: '#58a6ff',
-                    backgroundColor: 'rgba(88, 166, 255, 0.12)',
-                    borderWidth: 2,
-                    pointRadius: 0,
-                    pointHoverRadius: 4,
-                    fill: true,
-                    tension: 0.2
-                  },
-                  {
-                    label: 'ต้นทุนสะสม',
-                    data: chartDataCosts,
-                    borderColor: '#f0b429',
-                    backgroundColor: 'transparent',
-                    borderWidth: 1.5,
-                    borderDash: [4, 4],
-                    pointRadius: 0,
-                    pointHoverRadius: 3,
-                    fill: false,
-                    spanGaps: true,
-                    tension: 0.1
-                  }
-                ]
-              },
-              options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: { display: false },
-                  tooltip: {
-                    callbacks: {
-                      label: function (context) {
-                        return context.raw != null ? `${context.dataset.label}: ${formatMoney(context.raw)} ฿` : null;
-                      }
-                    }
-                  }
-                },
-                scales: {
-                  x: { display: true, grid: { display: false, drawBorder: false }, ticks: { color: '#8b949e', font: { size: 9 }, maxTicksLimit: 6 } },
-                  y: { display: false, min: yMin, max: yMax }
-                },
-                interaction: { intersect: false, mode: 'index' },
-              }
-            });
-          }
-        }
+        renderPortfolioChart(port, totalValue, metrics);
       }
 
       // Render Trade Logs
