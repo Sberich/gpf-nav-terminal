@@ -464,6 +464,26 @@
               Sharpe: <b id="recSharpe">—</b> &nbsp;|&nbsp; CVaR₉₅: <b id="recCvar">—</b>%
             </div>
           </div>
+
+          <!-- Daily Action Assistant (Read-Only Decision Helper) -->
+          <div id="actionAssistantSection" style="display:none;margin-top:1rem;padding:1rem;border-radius:var(--radius-sm);background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem">
+              <div style="font-size:.88rem;font-weight:600;color:var(--text)"><i class="fa-solid fa-compass" style="color:var(--cyan)"></i> ผู้ช่วยตัดสินใจวันนี้ (Action Assistant)</div>
+              <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap">
+                <label for="heldPlanSelect" style="font-size:.7rem;color:var(--muted);white-space:nowrap">แผนที่ถืออยู่:</label>
+                <select id="heldPlanSelect" onchange="onHeldPlanChange()" style="background:rgba(15,22,41,0.9);color:#e2e8f0;border:1px solid rgba(255,255,255,0.14);border-radius:8px;padding:3px 8px;font-size:.72rem;font-family:'Prompt',sans-serif;max-width:200px">
+                  <option value="auto">อัตโนมัติ (จากพอร์ต)</option>
+                  <option value="none">ยังไม่ได้ถือแผนเสี่ยง</option>
+                </select>
+              </div>
+            </div>
+            <div id="actionVerdictBanner"></div>
+            <div id="actionHeldAlerts" style="margin-top:.6rem"></div>
+            <div id="actionPlanList" style="margin-top:.65rem;display:flex;flex-direction:column;gap:.45rem"></div>
+            <div style="margin-top:.7rem;font-size:.69rem;color:var(--muted);line-height:1.45;border-top:1px dashed rgba(255,255,255,0.08);padding-top:.55rem">
+              *สรุปสถานะตามเงื่อนไขเชิงสถิติเพื่อช่วยประกอบการตัดสินใจเท่านั้น การตัดสินใจขั้นสุดท้ายขึ้นอยู่กับผู้ใช้ (เผื่อเวลาสับเปลี่ยน กบข. T+1~T+3)
+            </div>
+          </div>
           
           <!-- Allocation Breakdown -->
           <div id="allocSection" style="margin-top:1.5rem">
@@ -2214,6 +2234,449 @@
   let currentAge = 35;
   let currentBacktestResult = null;
   let currentAnalysisMeta = null;
+  let currentActionReport = null;
+
+  function getUserHeldPlans() {
+    const selEl = document.getElementById('heldPlanSelect');
+    const saved = safeGetStorage('gpf_robo_held_plan');
+    const mode = (selEl && selEl.value) ? selEl.value : (saved || 'auto');
+
+    if (mode === 'none') return [];
+    if (mode !== 'auto') return [mode];
+
+    // Auto-detect from personal portfolio (myPort.units)
+    if (!allData || !allData.myPort || !Array.isArray(allData.myPort.units)) return [];
+    const held = [];
+    for (const u of allData.myPort.units) {
+      if (!u || !u.plan || !(u.units > 0)) continue;
+      const p = planMetrics.find(x => x.name === u.plan);
+      const navVals = p && p.nav ? cleanNavSeries(p.nav).values : [];
+      const lastNav = navVals.length > 0 ? navVals[navVals.length - 1] : 1;
+      held.push({ name: u.plan, value: u.units * lastNav });
+    }
+    held.sort((a, b) => b.value - a.value);
+    return held.map(h => h.name);
+  }
+
+  function populateHeldPlanSelector() {
+    const selEl = document.getElementById('heldPlanSelect');
+    if (!selEl || !planMetrics || planMetrics.length === 0) return;
+    const saved = safeGetStorage('gpf_robo_held_plan') || 'auto';
+    const active = planMetrics.filter(m => !m.isDiscontinued);
+    const options = [
+      `<option value="auto"${saved === 'auto' ? ' selected' : ''}>อัตโนมัติ (จากพอร์ต)</option>`,
+      `<option value="none"${saved === 'none' ? ' selected' : ''}>ยังไม่ได้ถือแผนเสี่ยง</option>`
+    ];
+    for (const p of active) {
+      const selAttr = saved === p.name ? ' selected' : '';
+      options.push(`<option value="${escapeHtml(p.name)}"${selAttr}>${escapeHtml(p.name)}</option>`);
+    }
+    selEl.innerHTML = options.join('');
+    selEl.value = active.some(p => p.name === saved) || saved === 'none' ? saved : 'auto';
+  }
+
+  function onHeldPlanChange() {
+    const selEl = document.getElementById('heldPlanSelect');
+    if (!selEl) return;
+    safeSetStorage('gpf_robo_held_plan', selEl.value || 'auto');
+    if (!currentAnalysisMeta || !planMetrics || planMetrics.length === 0) return;
+    const swapsUsed = parseInt(document.getElementById('swapsUsed')?.value) || 0;
+    currentActionReport = evaluateDailyActions(
+      currentAnalysisMeta.style,
+      currentAnalysisMeta.age,
+      currentAnalysisMeta.risk,
+      { heldPlans: getUserHeldPlans(), swapsUsed }
+    );
+    renderActionAssistant(currentActionReport, currentAnalysisMeta.style);
+    renderTactical();
+  }
+
+  function evaluateDailyActions(style, age, riskTolerance, opts = {}) {
+    if (!allData || !planMetrics || planMetrics.length === 0) return null;
+    const heldPlans = Array.isArray(opts.heldPlans) ? opts.heldPlans.filter(Boolean) : [];
+    const swapsUsed = Number.isFinite(opts.swapsUsed) ? Math.max(0, opts.swapsUsed) : 0;
+    const remainingSwaps = Math.max(0, 12 - swapsUsed);
+    const quotaExhausted = remainingSwaps === 0;
+    const activeStyle = (style === 'sniper' || style === 'tactical') ? style : 'tactical';
+
+    const cfg = activeStyle === 'sniper'
+      ? { freshMaxDays: 5, expireDays: 15, maxChaseMove: 0.06, obRsi: 70, extremeRsi: 75 }
+      : { freshMaxDays: 10, expireDays: 45, maxChaseMove: 0.10, obRsi: 70, extremeRsi: 75 };
+
+    const eligible = planMetrics.filter(m => m.isMixable && !m.isDiscontinued && m.nav && m.nav.length > 70);
+    if (eligible.length < 2) return null;
+    const safePlan = eligible.find(p => p.name.includes('ระยะสั้น'))
+      || eligible.find(p => p.name.includes('ตราสารหนี้'))
+      || [...eligible].sort((a, b) => a.vol - b.vol)[0];
+    if (!safePlan) return null;
+
+    const dates = allData.fullDates || allData.dates || [];
+    const totalLen = Math.min(...eligible.map(m => m.nav.length), dates.length);
+    const lastT = totalLen - 1;
+    if (lastT < 65) return null;
+
+    const precomp = eligible.map(buildPrecomputedSeriesForBacktest);
+    const precompByName = new Map(precomp.map(x => [x.plan.name, x]));
+    const todayW = computeTacticalWeightsAt(precomp, safePlan, lastT, age, riskTolerance, activeStyle);
+
+    // Count consecutive days each picked risky plan has stayed in the target weights
+    const riskyPicks = [];
+    for (const [name, weight] of todayW.entries()) {
+      if (weight <= 0 || name === safePlan.name) continue;
+      const item = precompByName.get(name);
+      if (!item) continue;
+
+      let streak = 0;
+      const maxLookback = Math.min(50, lastT + 1);
+      for (let d = 0; d < maxLookback; d++) {
+        const wD = computeTacticalWeightsAt(precomp, safePlan, lastT - d, age, riskTolerance, activeStyle);
+        if ((wD.get(name) || 0) > 0) streak++;
+        else break;
+      }
+
+      const lastValidVal = (() => {
+        for (let i = lastT; i >= 0; i--) {
+          if (item.nav[i] !== null && item.nav[i] !== undefined && item.nav[i] > 0) return item.nav[i];
+        }
+        return null;
+      })();
+      const entryIdxRaw = Math.max(0, lastT - Math.max(0, streak - 1));
+      const entryVal = (() => {
+        for (let i = entryIdxRaw; i <= lastT; i++) {
+          if (item.nav[i] !== null && item.nav[i] !== undefined && item.nav[i] > 0) return item.nav[i];
+        }
+        return lastValidVal;
+      })();
+      const moveSinceEntry = (lastValidVal && entryVal && entryVal > 0)
+        ? (lastValidVal / entryVal - 1)
+        : 0;
+      const rsi = item.rsiAt[lastT] ?? item.plan.rsi ?? 50;
+
+      let status = 'late_entry';
+      let badge = '🟡 เลยจุดเข้าใหม่แล้ว';
+      let hint = `เลยกรอบเข้าสวย (${cfg.freshMaxDays} วันทำการ) ไม่ควรไล่ราคา — ถ้าถืออยู่แล้วให้ถือต่อพร้อมเฝ้าระวัง`;
+
+      if (rsi > cfg.extremeRsi || (activeStyle === 'sniper' && streak > cfg.expireDays) || (activeStyle === 'tactical' && streak > cfg.expireDays && rsi >= cfg.obRsi)) {
+        status = 'cycle_expired';
+        badge = '🟠 ใกล้หมดรอบ/ตึงตัว';
+        hint = rsi > cfg.extremeRsi
+          ? `RSI สูงมาก (${rsi.toFixed(1)}) เสี่ยงย่อตัว — พิจารณาล็อคกำไรหรือเตรียมเปลี่ยนแผน (เผื่อ T+2)`
+          : `เข้าเกณฑ์มา ${streak} วันทำการ (เกินกรอบ ${cfg.expireDays} วัน) — พิจารณาล็อคกำไรหรือเปลี่ยนแผน`;
+      } else if (streak <= cfg.freshMaxDays && rsi < cfg.obRsi && moveSinceEntry <= cfg.maxChaseMove) {
+        status = 'fresh_entry';
+        badge = '🟢 เข้าจังหวะวันนี้ได้';
+        hint = `เพิ่งเข้าเกณฑ์วันที่ ${streak}/${cfg.freshMaxDays} และยังไม่ไล่ราคา — วันนี้เข้า/สับเปลี่ยนเป็นแผนนี้ได้`;
+      }
+
+      riskyPicks.push({
+        name,
+        color: item.plan.color,
+        weight,
+        streak,
+        freshMaxDays: cfg.freshMaxDays,
+        expireDays: cfg.expireDays,
+        moveSinceEntry,
+        rsi,
+        status,
+        badge,
+        hint,
+        isHeld: heldPlans.includes(name)
+      });
+    }
+
+    riskyPicks.sort((a, b) => b.weight - a.weight);
+    const isWaitOrRiskOff = riskyPicks.length === 0;
+    const pickByName = new Map(riskyPicks.map(p => [p.name, p]));
+
+    // Evaluate user's currently held plans
+    const heldAlerts = [];
+    for (const hName of heldPlans) {
+      if (hName === safePlan.name) continue;
+      const pick = pickByName.get(hName);
+      if (!pick) {
+        const reason = isWaitOrRiskOff
+          ? `สัญญาณรวมเข้าสถานะ ${activeStyle === 'sniper' ? 'WAIT' : 'RISK-OFF'} — พิจารณาสับเปลี่ยนไปพักเงินใน ${safePlan.name}`
+          : `หลุดเงื่อนไขรอบนี้แล้ว — พิจารณาสับเปลี่ยนไปแผนแนะนำรอบนี้ หรือพักเงินใน ${safePlan.name}`;
+        heldAlerts.push({ planName: hName, status: 'exit_switch', badge: '🔴 หลุดเงื่อนไขแล้ว', reason });
+      } else if (pick.status === 'cycle_expired') {
+        heldAlerts.push({
+          planName: hName,
+          status: 'take_profit',
+          badge: '🟠 เลยกรอบรอบ/ตึงตัว',
+          reason: pick.hint
+        });
+      } else {
+        heldAlerts.push({
+          planName: hName,
+          status: 'hold_ok',
+          badge: '✅ ยังอยู่ในเกณฑ์รอบนี้',
+          reason: `ยังติดโผแนะนำ (${Math.round(pick.weight * 100)}%, วันที่ ${pick.streak}) — ถือต่อได้พร้อมเฝ้าระวัง`
+        });
+      }
+    }
+
+    // Build unified action map across ALL active plans so Tab 6 shares the exact same truth
+    const planActionMap = new Map();
+    for (const p of planMetrics) {
+      if (p.isDiscontinued) continue;
+      const pick = pickByName.get(p.name);
+      const isHeld = heldPlans.includes(p.name);
+      const isLowVol = p.vol < 0.02;
+
+      if (pick) {
+        planActionMap.set(p.name, {
+          status: pick.status,
+          badge: pick.badge,
+          hint: pick.hint,
+          streak: pick.streak,
+          freshMaxDays: pick.freshMaxDays,
+          moveSinceEntry: pick.moveSinceEntry,
+          isHeld
+        });
+        continue;
+      }
+
+      if (isHeld && p.name !== safePlan.name) {
+        planActionMap.set(p.name, {
+          status: 'exit_switch',
+          badge: '🔴 แผนที่ถือหลุดเกณฑ์',
+          hint: `หลุดโผ ${activeStyle === 'sniper' ? 'Sniper' : 'Tactical'} แล้ว — พิจารณาสับเปลี่ยนออก`,
+          streak: 0,
+          moveSinceEntry: null,
+          isHeld: true
+        });
+        continue;
+      }
+
+      if (isLowVol) {
+        planActionMap.set(p.name, {
+          status: isWaitOrRiskOff ? 'safe_park' : 'safe_core',
+          badge: isWaitOrRiskOff ? '🛡️ แนะนำพักเงิน' : '🛡️ แกนปลอดภัย',
+          hint: isWaitOrRiskOff ? 'ตลาดไม่ผ่านเกณฑ์ — พักเงินในแผนความผันผวนต่ำได้' : 'ใช้เป็นสัดส่วนปลอดภัย/กันชนพอร์ต',
+          streak: 0,
+          moveSinceEntry: null,
+          isHeld
+        });
+        continue;
+      }
+
+      let isGoldenCross = false, isDeadCross = false;
+      if (p.macd && p.macd.histArray && p.macd.histArray.length >= 2) {
+        const recent = p.macd.histArray.slice(-5);
+        for (let i = 1; i < recent.length; i++) {
+          if (recent[i - 1] <= 0 && recent[i] > 0) isGoldenCross = true;
+          if (recent[i - 1] >= 0 && recent[i] < 0) isDeadCross = true;
+        }
+      }
+      if (p.macd && p.macd.hist <= 0) isGoldenCross = false;
+      if (p.macd && p.macd.hist >= 0) isDeadCross = false;
+
+      if (p.rsi > 70 && isDeadCross) {
+        planActionMap.set(p.name, {
+          status: 'exit_switch',
+          badge: '🔴 ตึงตัว/ตัดลง',
+          hint: 'RSI สูงและ MACD ตัดลง — พิจารณาล็อคกำไรหรือเปลี่ยนแผน',
+          streak: 0,
+          moveSinceEntry: null,
+          isHeld
+        });
+      } else if (p.rsi > 70) {
+        planActionMap.set(p.name, {
+          status: 'late_entry',
+          badge: '🟡 แพง/ไม่ควรไล่ราคา',
+          hint: 'RSI > 70 — ห้ามเข้าใหม่ ถ้าถืออยู่ให้เฝ้าระวังใกล้ชิด',
+          streak: 0,
+          moveSinceEntry: null,
+          isHeld
+        });
+      } else if (p.rsi < 30 && isGoldenCross) {
+        planActionMap.set(p.name, {
+          status: 'fresh_entry',
+          badge: '🟢 เด้งกลับระยะสั้น',
+          hint: 'Oversold + MACD ตัดขึ้น — จับตาจังหวะเข้าซื้อตามความเสี่ยงที่รับได้',
+          streak: 0,
+          moveSinceEntry: null,
+          isHeld
+        });
+      } else {
+        planActionMap.set(p.name, {
+          status: 'wait',
+          badge: '⚪ ยังไม่เข้าเกณฑ์รอบนี้',
+          hint: 'รอดูสัญญาณโมเมนตัม/Z-score รอบถัดไป',
+          streak: 0,
+          moveSinceEntry: null,
+          isHeld
+        });
+      }
+    }
+
+    // Overall summary verdict
+    const freshCount = riskyPicks.filter(p => p.status === 'fresh_entry').length;
+    const lateCount = riskyPicks.filter(p => p.status === 'late_entry').length;
+    const expiredCount = riskyPicks.filter(p => p.status === 'cycle_expired').length;
+    const exitHeldCount = heldAlerts.filter(a => a.status === 'exit_switch').length;
+
+    let verdict;
+    if (quotaExhausted && (exitHeldCount > 0 || freshCount > 0)) {
+      verdict = {
+        code: 'quota_exhausted',
+        color: 'var(--red)',
+        title: '⛔ สิทธิ์สับเปลี่ยนครบ 12 ครั้งแล้วในปีนี้',
+        detail: 'ระบบพบจังหวะ/สัญญาณเปลี่ยนแผน แต่ไม่สามารถสับเปลี่ยนเพิ่มได้จนกว่าจะขึ้นปีใหม่',
+        quotaExhausted,
+        remainingSwaps
+      };
+    } else if (exitHeldCount > 0) {
+      verdict = {
+        code: 'switch_out',
+        color: 'var(--red)',
+        title: '🔴 แผนที่ถือหลุดเงื่อนไข — พิจารณาเปลี่ยนแผน',
+        detail: isWaitOrRiskOff
+          ? `แนะนำพิจารณาพักเงินใน ${safePlan.name} (เหลือสิทธิ์ ${remainingSwaps} ครั้ง)`
+          : `มีแผนใหม่เข้าเกณฑ์ ${freshCount} แผน — พิจารณาสับเปลี่ยนตามสัดส่วน (เหลือสิทธิ์ ${remainingSwaps} ครั้ง)`,
+        quotaExhausted,
+        remainingSwaps
+      };
+    } else if (isWaitOrRiskOff) {
+      verdict = {
+        code: 'wait_safe',
+        color: 'var(--yellow)',
+        title: '🛡️ ยังไม่มีแผนเสี่ยงเข้าจังหวะ — แนะนำพักเงิน',
+        detail: `รอสัญญาณรอบใหม่และถือ ${safePlan.name} 100% ไปก่อน`,
+        quotaExhausted,
+        remainingSwaps
+      };
+    } else if (freshCount > 0) {
+      const freshNames = riskyPicks.filter(p => p.status === 'fresh_entry').map(p => p.name).join(', ');
+      verdict = {
+        code: 'enter_now',
+        color: 'var(--green)',
+        title: `🟢 วันนี้เข้าจังหวะได้ ${freshCount} แผน`,
+        detail: `แผนที่อยู่ในกรอบเข้าซื้อวันนี้: ${freshNames} (เหลือสิทธิ์ ${remainingSwaps} ครั้ง)`,
+        quotaExhausted,
+        remainingSwaps
+      };
+    } else if (expiredCount > 0 && lateCount === 0) {
+      verdict = {
+        code: 'expired',
+        color: 'var(--yellow)',
+        title: '🟠 เลยกรอบรอบ/ตึงตัว — พิจารณาล็อคกำไรหรือรอรอบใหม่',
+        detail: 'ไม่แนะนำเข้าไล่ราคาวันนี้ ถ้าถืออยู่พิจารณาเตรียมสับเปลี่ยนออก (เผื่อ T+2)',
+        quotaExhausted,
+        remainingSwaps
+      };
+    } else {
+      verdict = {
+        code: 'hold_or_wait',
+        color: 'var(--yellow)',
+        title: '🟡 เลยจุดเข้าใหม่แล้ว — ถ้าถืออยู่ให้รันต่อ / ยังไม่มีรอรอบหน้า',
+        detail: 'แผนแนะนำปัจจุบันเลยกรอบวันเข้าแรกๆ ไปแล้ว ไม่ควรไล่ราคา',
+        quotaExhausted,
+        remainingSwaps
+      };
+    }
+
+    return {
+      style: activeStyle,
+      asOfDate: dates[lastT] || null,
+      safePlanName: safePlan.name,
+      isWaitOrRiskOff,
+      cfg,
+      riskyPicks,
+      heldPlans,
+      heldAlerts,
+      planActionMap,
+      counts: { freshCount, lateCount, expiredCount, exitHeldCount },
+      verdict
+    };
+  }
+
+  function renderActionAssistant(report, style) {
+    const section = document.getElementById('actionAssistantSection');
+    if (!section) return;
+    if (style === 'strategic') {
+      section.style.display = 'block';
+      document.getElementById('actionVerdictBanner').innerHTML = `
+        <div style="padding:.7rem .85rem;border-radius:10px;background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.28);font-size:.82rem;line-height:1.5">
+          <div style="font-weight:600;color:#93c5fd">🛡️ โหมดถือยาว (Buy &amp; Hold)</div>
+          <div style="color:var(--muted);margin-top:2px">ไม่จำเป็นต้องสับเปลี่ยนตามรอบสั้น — แนะนำทบทวนสัดส่วนปีละ 1 ครั้ง หรือเมื่ออายุ/ระดับความเสี่ยงเปลี่ยน</div>
+        </div>
+      `;
+      document.getElementById('actionHeldAlerts').innerHTML = '';
+      document.getElementById('actionPlanList').innerHTML = '';
+      return;
+    }
+
+    if (!report) {
+      section.style.display = 'none';
+      return;
+    }
+    section.style.display = 'block';
+
+    const v = report.verdict;
+    const bgMap = {
+      'var(--green)': 'rgba(16,185,129,0.12)',
+      'var(--red)': 'rgba(239,68,68,0.12)',
+      'var(--yellow)': 'rgba(245,158,11,0.12)'
+    };
+    const bdMap = {
+      'var(--green)': 'rgba(16,185,129,0.35)',
+      'var(--red)': 'rgba(239,68,68,0.35)',
+      'var(--yellow)': 'rgba(245,158,11,0.35)'
+    };
+    const vBg = bgMap[v.color] || 'rgba(59,130,246,0.12)';
+    const vBd = bdMap[v.color] || 'rgba(59,130,246,0.35)';
+
+    document.getElementById('actionVerdictBanner').innerHTML = `
+      <div style="padding:.75rem .9rem;border-radius:10px;background:${vBg};border:1px solid ${vBd};line-height:1.5">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
+          <div style="font-weight:700;font-size:.88rem;color:${v.color}">${escapeHtml(v.title)}</div>
+          ${report.asOfDate ? `<span style="font-size:.66rem;color:var(--muted)">NAV: ${escapeHtml(report.asOfDate)}</span>` : ''}
+        </div>
+        <div style="font-size:.77rem;color:var(--text);margin-top:3px;opacity:.9">${escapeHtml(v.detail)}</div>
+      </div>
+    `;
+
+    const alertsEl = document.getElementById('actionHeldAlerts');
+    if (report.heldAlerts && report.heldAlerts.length > 0) {
+      alertsEl.innerHTML = report.heldAlerts.map(a => {
+        const isExit = a.status === 'exit_switch';
+        const isTP = a.status === 'take_profit';
+        const clr = isExit ? 'var(--red)' : (isTP ? 'var(--yellow)' : 'var(--green)');
+        const bg = isExit ? 'rgba(239,68,68,0.09)' : (isTP ? 'rgba(245,158,11,0.09)' : 'rgba(16,185,129,0.08)');
+        return `
+          <div style="padding:.55rem .75rem;border-radius:8px;background:${bg};border-left:3px solid ${clr};margin-bottom:.35rem;font-size:.76rem;line-height:1.45">
+            <div><b style="color:${clr}">${escapeHtml(a.badge)}</b> · <b>${escapeHtml(a.planName)}</b> <span style="font-size:.65rem;color:var(--muted)">(💼 กำลังถืออยู่)</span></div>
+            <div style="color:var(--muted);margin-top:2px">${escapeHtml(a.reason)}</div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      alertsEl.innerHTML = '';
+    }
+
+    const listEl = document.getElementById('actionPlanList');
+    if (report.riskyPicks && report.riskyPicks.length > 0) {
+      listEl.innerHTML = report.riskyPicks.map(p => {
+        const clr = p.status === 'fresh_entry' ? 'var(--green)' : (p.status === 'cycle_expired' ? 'var(--yellow)' : '#fbbf24');
+        const moveSign = p.moveSinceEntry >= 0 ? '+' : '';
+        return `
+          <div style="padding:.55rem .75rem;border-radius:8px;background:rgba(0,0,0,0.2);border:1px solid rgba(255,255,255,0.06);font-size:.76rem;line-height:1.45">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:.4rem;flex-wrap:wrap">
+              <span><span class="plan-dot" style="background:${safeColor(p.color)}"></span><b>${escapeHtml(p.name)}</b> <span style="color:var(--muted)">(${Math.round(p.weight * 100)}%)</span>${p.isHeld ? ' <span style="font-size:.64rem;background:rgba(59,130,246,0.18);color:#93c5fd;padding:1px 5px;border-radius:6px">💼 ถืออยู่</span>' : ''}</span>
+              <span style="font-size:.7rem;font-weight:600;color:${clr};white-space:nowrap">${escapeHtml(p.badge)}</span>
+            </div>
+            <div style="color:var(--muted);font-size:.7rem;margin-top:2px">
+              เข้าเกณฑ์ต่อเนื่อง <b>${p.streak}</b> วันทำการ (กรอบเข้า ≤${p.freshMaxDays} วัน) · จากจุดเริ่ม <b>${moveSign}${(p.moveSinceEntry * 100).toFixed(2)}%</b> · RSI <b>${p.rsi.toFixed(1)}</b>
+            </div>
+            <div style="color:var(--text);font-size:.72rem;margin-top:2px;opacity:.88">${escapeHtml(p.hint)}</div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      listEl.innerHTML = `<div style="font-size:.76rem;color:var(--muted);text-align:center;padding:.4rem">รอบนี้พักเงินใน <b>${escapeHtml(report.safePlanName)}</b> 100% — รอสัญญาณเข้าจังหวะรอบใหม่</div>`;
+    }
+  }
 
   function buildPrecomputedSeriesForBacktest(plan) {
     const nav = plan.nav || [];
@@ -2726,6 +3189,9 @@
       const bt = currentBacktestResult;
       lines.push(`Backtest (${bt.meta.years.toFixed(1)}y, T+${bt.meta.lagDays}, ≤${bt.meta.maxSwapsPerYear}/ปี): ${bt.strategy.label} ${(bt.strategy.cagr * 100).toFixed(2)}% vs B&H ${(bt.benchmark.cagr * 100).toFixed(2)}% (สับเฉลี่ย ${bt.meta.avgSwapsPerYear.toFixed(1)} ครั้ง/ปี)`);
     }
+    if (currentActionReport && currentActionReport.verdict) {
+      lines.push(`สถานะตัดสินใจวันนี้: ${currentActionReport.verdict.title}`);
+    }
     return lines.join('\n').slice(0, 1200);
   }
   
@@ -2941,6 +3407,21 @@
     const activePlans = planMetrics.filter(p => !p.isDiscontinued);
     const sorted = [...activePlans].sort((a, b) => b.ret1M - a.ret1M);
 
+    // Sync unified Daily Action Report (reuse currentActionReport if present)
+    let actionReport = currentActionReport;
+    if (!actionReport && currentAnalysisMeta) {
+      actionReport = evaluateDailyActions(
+        currentAnalysisMeta.style,
+        currentAnalysisMeta.age,
+        currentAnalysisMeta.risk,
+        { heldPlans: getUserHeldPlans(), swapsUsed: parseInt(document.getElementById('swapsUsed')?.value) || 0 }
+      );
+    }
+    const actionMap = (actionReport && actionReport.planActionMap) ? actionReport.planActionMap : new Map();
+    const actionFreshCount = Array.from(actionMap.values()).filter(a => a.status === 'fresh_entry').length;
+    const actionLateCount = Array.from(actionMap.values()).filter(a => a.status === 'late_entry' || a.status === 'cycle_expired').length;
+    const actionExitCount = Array.from(actionMap.values()).filter(a => a.status === 'exit_switch').length;
+
     // AI Summary
     const summaryEl = document.getElementById('tacticalSummary');
     if (sorted.length > 0) {
@@ -2951,6 +3432,20 @@
       const signalEligible = sorted.filter(p => p.vol >= 0.02 && (!p.macd || !p.macd.isUnreliable));
       const buySignals = signalEligible.filter(p => p.rsi < 30).length;
       const sellSignals = signalEligible.filter(p => p.rsi > 70).length;
+      const actionStripHtml = actionMap.size > 0 ? `
+        <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--muted);border-top:1px dashed rgba(255,255,255,0.1);margin-top:0.7rem;padding-top:0.7rem;gap:0.4rem;flex-wrap:wrap">
+          <div style="flex:1;min-width:95px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2);padding:0.45rem;border-radius:6px;text-align:center;">
+            🟢 เข้าจังหวะวันนี้ได้<br><b style="color:var(--green);font-size:1rem">${actionFreshCount}</b> แผน
+          </div>
+          <div style="flex:1;min-width:95px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2);padding:0.45rem;border-radius:6px;text-align:center;">
+            🟡 เลยจุดเข้า/ถือต่อ<br><b style="color:var(--yellow);font-size:1rem">${actionLateCount}</b> แผน
+          </div>
+          <div style="flex:1;min-width:95px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);padding:0.45rem;border-radius:6px;text-align:center;">
+            🔴 ควรเปลี่ยนออก<br><b style="color:var(--red);font-size:1rem">${actionExitCount}</b> แผน
+          </div>
+        </div>
+        <div style="font-size:0.68rem;color:var(--muted);margin-top:0.45rem;text-align:center">*ช่วยประกอบการตัดสินใจตามเงื่อนไขเชิงสถิติ การตัดสินใจขั้นสุดท้ายขึ้นอยู่กับผู้ใช้</div>
+      ` : '';
       summaryEl.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:0.8rem">
           <span style="font-weight:600;color:#fff"><i class="fa-solid fa-robot" style="color:var(--accent)"></i> AI สรุปภาพรวม</span>
@@ -2974,6 +3469,7 @@
             <b style="color:var(--red);font-size:1.1rem">${sellSignals}</b> <span style="font-size:0.7rem">แผน</span>
           </div>
         </div>
+        ${actionStripHtml}
       `;
       summaryEl.style.display = 'block';
     }
@@ -3065,10 +3561,34 @@
         `;
       }
 
+      const act = actionMap.get(p.name);
+      const heldTag = (act && act.isHeld)
+        ? ' <span style="font-size:.64rem;background:rgba(59,130,246,0.18);color:#93c5fd;padding:1px 6px;border-radius:6px;font-weight:500">💼 ถืออยู่</span>'
+        : '';
+      let actionFooterHtml = '';
+      if (act) {
+        const aColor = act.status === 'fresh_entry' ? 'var(--green)'
+          : act.status === 'exit_switch' ? 'var(--red)'
+          : (act.status === 'late_entry' || act.status === 'cycle_expired') ? 'var(--yellow)'
+          : (act.status === 'safe_park' || act.status === 'safe_core') ? 'var(--cyan)'
+          : 'var(--muted)';
+        const aBg = act.status === 'fresh_entry' ? 'rgba(16,185,129,0.1)'
+          : act.status === 'exit_switch' ? 'rgba(239,68,68,0.1)'
+          : (act.status === 'late_entry' || act.status === 'cycle_expired') ? 'rgba(245,158,11,0.1)'
+          : 'rgba(255,255,255,0.03)';
+        const dayInfo = act.streak > 0 ? ` (วันที่ ${act.streak}${act.freshMaxDays ? '/' + act.freshMaxDays : ''})` : '';
+        actionFooterHtml = `
+          <div style="margin-top:0.8rem;padding:0.5rem 0.65rem;border-radius:8px;background:${aBg};border-left:3px solid ${aColor};font-size:0.72rem;line-height:1.4">
+            <div style="font-weight:600;color:${aColor}">${escapeHtml(act.badge)}${escapeHtml(dayInfo)}</div>
+            <div style="color:var(--muted);margin-top:1px">${escapeHtml(act.hint)}</div>
+          </div>
+        `;
+      }
+
       return `
         <div class="tac-card">
           <div class="tac-header">
-            <div class="tac-name">${escapeHtml(p.name)}</div>
+            <div class="tac-name">${escapeHtml(p.name)}${heldTag}</div>
             ${badgeHtml}
           </div>
 
@@ -3092,6 +3612,7 @@
           </div>
 
           ${rsiHtml}
+          ${actionFooterHtml}
         </div>
       `;
     });
@@ -3180,6 +3701,9 @@
         ? runStrategyBacktest(style, age, risk)
         : null;
       currentAnalysisMeta = { age, risk, style, balance, salary, adjustInflation };
+      populateHeldPlanSelector();
+      currentActionReport = evaluateDailyActions(style, age, risk, { heldPlans: getUserHeldPlans(), swapsUsed });
+      renderActionAssistant(currentActionReport, style);
       const ctxBadge = document.getElementById('ai-ctx-badge');
       if (ctxBadge) ctxBadge.style.display = 'inline-block';
       renderBacktest(currentBacktestResult);

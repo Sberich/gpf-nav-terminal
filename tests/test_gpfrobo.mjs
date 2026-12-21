@@ -292,7 +292,7 @@ test('11. Static security, AI chat history role, and SW hygiene checks', () => {
   assert.ok(html.includes('function escapeHtml('), 'Hoisted escapeHtml helper must exist');
   assert.ok(html.includes('function safeGetStorage(') && html.includes('function safeSetStorage('), 'safeGetStorage/safeSetStorage helpers must exist');
   assert.ok(html.includes('id="unlockPortBtn"'), 'unlockPortBtn must exist for optional PIN unlock');
-  assert.ok(sw.includes("gpf-robo-cache-v5"), 'SW cache name must be bumped to gpf-robo-cache-v5');
+  assert.ok(sw.includes("gpf-robo-cache-v6"), 'SW cache name must be bumped to gpf-robo-cache-v6');
   assert.ok(!sw.includes('apexcharts'), 'Unused apexcharts must be removed from robo sw.js');
   assert.ok(!sw.includes('Sarabun'), 'Unused Sarabun font must be removed from robo sw.js');
 });
@@ -358,6 +358,73 @@ test('14. Frontend sends roboContext and GAS Code.js accepts ai/model roles + ca
     assert.ok(gasCode.includes(".slice(0, 1500)"), 'GAS must cap roboContext length');
     assert.ok(gasCode.includes("msg.role === 'ai' || msg.role === 'model'"), 'GAS must accept both ai and model roles');
   }
+});
+
+// Test 15: evaluateDailyActions on real nav_chart.json (sniper risk=35, non-mutating, exit_switch alert)
+test('15. evaluateDailyActions classifies fresh entries, flags held exit_switch, and does not mutate planMetrics', () => {
+  const beforeSnap = vm.runInContext(`JSON.stringify(planMetrics.map(m => ({ name: m.name, cagr: m.cagr, mdd: m.mdd, sharpe: m.sharpe })))`, ctx);
+  const t0 = Date.now();
+  const report = vm.runInContext(`evaluateDailyActions('sniper', 38, 35, { heldPlans: ['แผนหุ้นต่างประเทศ'], swapsUsed: 2 })`, ctx);
+  const elapsedMs = Date.now() - t0;
+  const afterSnap = vm.runInContext(`JSON.stringify(planMetrics.map(m => ({ name: m.name, cagr: m.cagr, mdd: m.mdd, sharpe: m.sharpe })))`, ctx);
+
+  assert.equal(beforeSnap, afterSnap, 'planMetrics must NOT be mutated');
+  assert.ok(elapsedMs < 200, `evaluateDailyActions should be fast (<200ms), took ${elapsedMs}ms`);
+  assert.ok(report, 'report should not be null');
+  assert.ok(report.riskyPicks.length >= 1, 'Expected at least 1 sniper pick on 2026-12-17');
+  for (const p of report.riskyPicks) {
+    assert.ok(p.streak >= 1, `${p.name} streak should be >= 1`);
+    assert.ok(Number.isFinite(p.moveSinceEntry), `${p.name} moveSinceEntry should be finite`);
+    assert.ok(['fresh_entry', 'late_entry', 'cycle_expired'].includes(p.status), `Invalid status: ${p.status}`);
+  }
+  const reit = report.riskyPicks.find(p => p.name.includes('อสังหาริมทรัพย์ไทย'));
+  assert.ok(reit, 'Expected แผนกองทุนอสังหาริมทรัพย์ไทย in sniper picks');
+  assert.equal(reit.status, 'fresh_entry', 'REIT pick with 2-day streak and RSI 55.1 should be fresh_entry');
+  const exitAlert = report.heldAlerts.find(a => a.planName === 'แผนหุ้นต่างประเทศ');
+  assert.ok(exitAlert && exitAlert.status === 'exit_switch', 'Held plan outside picks must trigger exit_switch alert');
+});
+
+// Test 16: evaluateDailyActions handles quota exhausted (12/12) & WAIT / RISK-OFF market
+test('16. evaluateDailyActions handles swap quota exhausted and WAIT/RISK-OFF market', () => {
+  const qReport = vm.runInContext(`evaluateDailyActions('sniper', 38, 35, { heldPlans: ['แผนหุ้นต่างประเทศ'], swapsUsed: 12 })`, ctx);
+  assert.equal(qReport.verdict.quotaExhausted, true);
+  assert.equal(qReport.verdict.remainingSwaps, 0);
+  assert.equal(qReport.verdict.code, 'quota_exhausted');
+
+  const waitReport = vm.runInContext(`(() => {
+    const saved = planMetrics;
+    const safeNav = Array.from({length: 120}, (_, i) => 10 * Math.pow(1.00005, i));
+    const downNav = Array.from({length: 120}, (_, i) => 10 * Math.pow(0.996, i));
+    planMetrics = [
+      { name: 'แผนเงินฝากและตราสารหนี้ระยะสั้น', color: '#888', cagr: 0.015, vol: 0.005, mdd: -0.001, cvar: -0.0002, sharpe: 0, sortino: 0, score: 50, isMixable: true, isLock100: false, isDiscontinued: false, nav: safeNav, returns: calcLogReturns(safeNav) },
+      { name: 'แผนหุ้นไทย', color: '#3b82f6', cagr: -0.10, vol: 0.16, mdd: -0.35, cvar: -0.03, sharpe: -0.7, sortino: -0.9, score: 10, isMixable: true, isLock100: false, isDiscontinued: false, nav: downNav, returns: calcLogReturns(downNav) }
+    ];
+    const r = evaluateDailyActions('tactical', 38, 20, { heldPlans: [], swapsUsed: 0 });
+    planMetrics = saved;
+    return r;
+  })()`, ctx);
+  assert.equal(waitReport.isWaitOrRiskOff, true);
+  assert.equal(waitReport.verdict.code, 'wait_safe');
+});
+
+// Test 17: renderActionAssistant, renderTactical consistency, and AI chat verdict integration
+test('17. renderActionAssistant & renderTactical stay synced and AI chat context includes verdict', () => {
+  const ctxSummary = vm.runInContext(`(() => {
+    analysisResult = generateRecommendation(38, 35, 'sniper');
+    currentAnalysisMeta = { age: 38, risk: 35, style: 'sniper', balance: 340000, salary: 32000, adjustInflation: false };
+    currentMcResult = { p50: [340000, 4500000], p10: [340000, 3200000], successRate: 0.91 };
+    currentBacktestResult = runStrategyBacktest('sniper', 38, 35);
+    currentActionReport = evaluateDailyActions('sniper', 38, 35, { heldPlans: ['แผนหุ้นต่างประเทศ'], swapsUsed: 1 });
+    renderActionAssistant(currentActionReport, 'sniper');
+    renderTactical();
+    return buildRoboContextSummary();
+  })()`, ctx);
+  assert.ok(dom.getElementById('actionVerdictBanner').innerHTML.includes('พิจารณาเปลี่ยนแผน'), 'Verdict banner should advise switching');
+  assert.ok(dom.getElementById('actionHeldAlerts').innerHTML.includes('แผนหุ้นต่างประเทศ'), 'Held alert should list held plan');
+  assert.ok(dom.getElementById('actionPlanList').innerHTML.includes('เข้าจังหวะวันนี้ได้'), 'Plan list should mark fresh entry');
+  assert.ok(dom.getElementById('tacticalSummary').innerHTML.includes('เข้าจังหวะวันนี้ได้'), 'Tab 6 summary should include action strip');
+  assert.ok(dom.getElementById('tacticalGrid').innerHTML.includes('💼 ถืออยู่'), 'Tab 6 card should mark held plan');
+  assert.ok(ctxSummary.includes('สถานะตัดสินใจวันนี้:'), 'AI chat context should include daily verdict');
 });
 
 console.log(`\n🎉 All ${passed} GPF Robo tests passed!\n`);
