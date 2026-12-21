@@ -3,3 +3,15 @@ node_modules/
 dist/
 __pycache__/
 .pytest_cache/
+.env
+.env.*
+*.local
+*.pem
+*.key
+*secret*
+*credential*
+serviceAccount*.json
+*.zip
+*.sql
+*.sqlite
+*.db

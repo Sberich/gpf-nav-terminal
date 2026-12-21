@@ -1,13 +1,10 @@
-const CACHE_NAME = 'gpf-port-cache-v3';
+const CACHE_NAME = 'gpf-port-cache-v4';
 const URLS_TO_CACHE = [
   './',
   './manifest.json',
   './icon-port.png',
   '../config.js',
-  'https://cdn.jsdelivr.net/npm/apexcharts@3.46.0/dist/apexcharts.min.js',
-  'https://cdn.jsdelivr.net/npm/flatpickr',
-  'https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css',
-  'https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/dark.css',
+  'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js',
   'https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap'
 ];
 

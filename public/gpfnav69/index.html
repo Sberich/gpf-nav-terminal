@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="../config.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
     :root {
       --bg: #0d1117;
@@ -503,16 +503,20 @@
                   onclick="saveSnapshot()" id="btn-snapshot">📸 บันทึก</button>
               </div>
 
+            </details>
           </div>
-          </details>
 
           <!-- Portfolio Growth Chart -->
           <div id="chart-container"
             style="display:none; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
-              <div style="font-size: 11px; color: var(--muted);">กราฟมูลค่าพอร์ต (จากที่บันทึกไว้)</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; gap:8px; flex-wrap:wrap;">
+              <div style="font-size: 11px; color: var(--muted);">กราฟมูลค่าพอร์ต vs ต้นทุนสะสม</div>
+              <div style="display:flex; align-items:center; gap:10px; font-size:10px; color:var(--muted);">
+                <span style="display:inline-flex; align-items:center; gap:4px;"><span style="display:inline-block; width:10px; height:2px; background:#58a6ff;"></span>มูลค่าพอร์ต</span>
+                <span style="display:inline-flex; align-items:center; gap:4px;"><span style="display:inline-block; width:10px; height:0; border-top:2px dashed #f0b429;"></span>ต้นทุนสะสม</span>
+              </div>
             </div>
-            <div style="width:100%; height:120px; position:relative;">
+            <div style="width:100%; height:140px; position:relative;">
               <canvas id="portChart"></canvas>
             </div>
           </div>
@@ -541,7 +545,6 @@
         </div>
 
       </div>
-    </div>
 
     <!-- Admin: Mock Port -->
     <details class="box" style="cursor:pointer; border-left: 4px solid #58a6ff;" id="mockport-box">
@@ -868,43 +871,446 @@
     const CONTRIB_DAY = 25; // วันที่ตัดเงินเดือน กบข. โดยประมาณ
     function toGregorianYear(y) { return y > 2500 ? y - 543 : y; }
     let allData = null;
+    let latestStaticSummary = null;
+    let latestStaticNav = null;
 
-    // ─── XIRR: คำนวณอัตราผลตอบแทนเฉลี่ยต่อปี (Newton-Raphson) ───
+    const PLAN_COLORS = {
+      'แผนเชิงรุก 35': '#2196F3',
+      'แผนลงทุนพื้นฐานทั่วไป': '#4CAF50',
+      'แผนตราสารหนี้': '#FF9800',
+      'แผนเงินฝากและตราสารหนี้ระยะสั้น': '#607D8B',
+      'แผนเชิงรุก 20': '#00BCD4',
+      'แผนเชิงรุก 65': '#E91E63',
+      'แผนหุ้นไทย': '#F44336',
+      'แผนกองทุนอสังหาริมทรัพย์ไทย': '#FF5722',
+      'แผนหุ้นต่างประเทศ': '#9C27B0',
+      'แผนเกษียณสบายใจ 2569': '#FF6F00',
+      'แผนตราสารหนี้ต่างประเทศ': '#009688',
+      'แผนทองคำ': '#FFC107',
+      'แผนเชิงรุก 75': '#8BC34A',
+      'แผนกองทุนรวมวายุภักษ์': '#3F51B5',
+      'แผนการลงทุนตามหลักชะรีอะฮ์': '#FF6F00'
+    };
+
+    function buildNavDataFromStaticChart(chartJson) {
+      if (!chartJson || !Array.isArray(chartJson.dates) || !chartJson.dates.length || !Array.isArray(chartJson.series)) {
+        return null;
+      }
+      const dates = chartJson.dates.slice();
+      const plans = chartJson.series.map(s => {
+        const name = String(s.name || '').trim();
+        const arr = Array.isArray(s.data) ? s.data.slice() : [];
+        return {
+          key: name,
+          label: name,
+          color: PLAN_COLORS[name] || '#58a6ff',
+          data: arr,
+          fullData: arr.slice()
+        };
+      }).filter(p => p.key);
+      if (!plans.length) return null;
+      return {
+        dates,
+        fullDates: dates.slice(),
+        plans,
+        totalRows: dates.length,
+        startDate: dates[0],
+        endDate: dates[dates.length - 1]
+      };
+    }
+
+    function mergeStaticNavIntoData(targetData, staticNav) {
+      if (!targetData || !staticNav || !Array.isArray(staticNav.dates) || !staticNav.dates.length || !Array.isArray(staticNav.plans)) {
+        return false;
+      }
+      const hasPlans = Array.isArray(targetData.plans) && targetData.plans.length > 0;
+      if (hasPlans && staticNav.endDate < (targetData.endDate || '')) {
+        return false;
+      }
+      targetData.dates = staticNav.dates.slice();
+      targetData.fullDates = staticNav.fullDates.slice();
+      targetData.startDate = staticNav.startDate;
+      targetData.endDate = staticNav.endDate;
+      targetData.totalRows = staticNav.totalRows;
+      targetData.plans = staticNav.plans.map(p => ({
+        key: p.key,
+        label: p.label,
+        color: p.color,
+        data: p.data.slice(),
+        fullData: p.fullData.slice()
+      }));
+      return true;
+    }
+
+    function calcDirect1DPnl(port, plans) {
+      if (!port || !Array.isArray(port.units) || !Array.isArray(plans) || !plans.length) return null;
+      let todayVal = 0;
+      let prevVal = 0;
+      let matched = 0;
+      for (let i = 0; i < port.units.length; i++) {
+        const u = port.units[i];
+        if (!u || !(u.units > 0)) continue;
+        const pData = plans.find(x => x.label === u.plan || x.key === u.plan);
+        if (!pData) continue;
+        const arr = pData.fullData || pData.data;
+        if (!Array.isArray(arr) || arr.length < 2) continue;
+        let latestNav = null;
+        let prevNav = null;
+        for (let j = arr.length - 1; j >= 0; j--) {
+          const v = arr[j];
+          if (v !== null && v !== undefined && isFinite(v) && v > 0) {
+            if (latestNav === null) {
+              latestNav = v;
+            } else {
+              prevNav = v;
+              break;
+            }
+          }
+        }
+        if (latestNav !== null && prevNav !== null) {
+          todayVal += u.units * latestNav;
+          prevVal += u.units * prevNav;
+          matched++;
+        }
+      }
+      if (!matched || prevVal <= 0 || todayVal <= 0) return null;
+      const profit = todayVal - prevVal;
+      const pct = (profit / prevVal) * 100;
+      return { profit, pct, todayVal, prevVal };
+    }
+
+    // ─── การจัดการและคำนวณกำไรสุทธิ 2 มิติ (Active Era vs Lifetime Wealth) ───
+    const BASE_DEC_2564 = {
+      TOTAL_VALUE: 117008.99,      // มูลค่ารวมทั้งสิ้น ณ 31 ธ.ค. 2564 (ฐานเริ่มบริหารเอง)
+      PAST_PROFIT: 16715.30,       // ผลประโยชน์สะสมก่อนปี 2565
+      COMPENSATION: 23638.61,      // เงินชดเชยยกมา ณ 31 ธ.ค. 2564
+      MEMBER_AND_GOV: 76655.08,    // เงินสะสม + เงินสมทบยกมา ณ 31 ธ.ค. 2564
+      TRUE_PRINCIPAL: 100293.69    // เงินต้นแท้จริงยกมา (76,655.08 + 23,638.61)
+    };
+
+    // ─── Safe Storage / JSON / HTML Escape Utilities ───
+    function safeGetStorage(key, fallback = null) {
+      try {
+        const val = localStorage.getItem(key);
+        return val === null ? fallback : val;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function safeSetStorage(key, value) {
+      try {
+        localStorage.setItem(key, value);
+        return true;
+      } catch (e) {
+        console.warn('localStorage write failed:', key, e);
+        return false;
+      }
+    }
+
+    function safeRemoveStorage(key) {
+      try {
+        localStorage.removeItem(key);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function safeJsonParse(str, fallback = null) {
+      if (typeof str !== 'string' || str === '') return fallback;
+      try {
+        return JSON.parse(str);
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function parseDateDMY(dateStr) {
+      if (!dateStr) return null;
+      if (dateStr instanceof Date) return isNaN(dateStr.getTime()) ? null : dateStr;
+      const s = String(dateStr).trim();
+      let year, month, day;
+      if (s.includes('/')) {
+        const parts = s.split('/');
+        if (parts.length !== 3) return null;
+        day = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10);
+        year = toGregorianYear(parseInt(parts[2], 10));
+      } else if (s.includes('-')) {
+        const parts = s.split('T')[0].split('-');
+        if (parts.length !== 3) return null;
+        year = toGregorianYear(parseInt(parts[0], 10));
+        month = parseInt(parts[1], 10);
+        day = parseInt(parts[2], 10);
+      } else {
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
+      }
+      if (!year || !month || !day || month < 1 || month > 12 || day < 1 || day > 31) return null;
+      const d = new Date(year, month - 1, day);
+      if (isNaN(d.getTime()) || d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) {
+        return null;
+      }
+      return d;
+    }
+
+    const _dateTsCache = new WeakMap();
+    function getDateTimestamps(dates) {
+      if (!dates || !dates.length) return [];
+      const cached = _dateTsCache.get(dates);
+      const last = dates[dates.length - 1];
+      if (cached && cached.len === dates.length && cached.last === last) {
+        return cached.ts;
+      }
+      const ts = new Array(dates.length);
+      for (let i = 0; i < dates.length; i++) {
+        const d = parseDateDMY(dates[i]);
+        ts[i] = d ? d.getTime() : NaN;
+      }
+      _dateTsCache.set(dates, { len: dates.length, last, ts });
+      return ts;
+    }
+
+    function findClosestDateIndex(timestamps, targetMs) {
+      if (!timestamps || timestamps.length === 0 || !isFinite(targetMs)) return -1;
+      if (timestamps.length === 1) return isFinite(timestamps[0]) ? 0 : -1;
+      let lo = 0;
+      let hi = timestamps.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (timestamps[mid] < targetMs) lo = mid + 1;
+        else hi = mid;
+      }
+      let best = lo;
+      if (lo > 0 && isFinite(timestamps[lo - 1])) {
+        const diffCur = isFinite(timestamps[lo]) ? Math.abs(timestamps[lo] - targetMs) : Infinity;
+        const diffPrev = Math.abs(timestamps[lo - 1] - targetMs);
+        if (diffPrev <= diffCur) best = lo - 1;
+      }
+      if (!isFinite(timestamps[best])) {
+        let minDiff = Infinity;
+        best = -1;
+        for (let i = 0; i < timestamps.length; i++) {
+          if (!isFinite(timestamps[i])) continue;
+          const diff = Math.abs(timestamps[i] - targetMs);
+          if (diff < minDiff) { minDiff = diff; best = i; }
+        }
+      }
+      return best;
+    }
+
+    // ─── Unified Portfolio Metrics (Single Source of Truth สำหรับ PnL, XIRR, Dietz) ───
+    function getEffectivePortfolioMetrics(port) {
+      const contribsActiveEraList = [];
+      let contribsActiveEra = 0;
+      let contribsBefore65 = 0;
+
+      if (port && port.contribs && port.contribs.length > 0) {
+        port.contribs.forEach(c => {
+          const amt = parseFloat(c.amount) || 0;
+          if (!c.date || amt === 0) return;
+          const parts = String(c.date).split('/');
+          let m = 0;
+          let yrBE = 0;
+          if (parts.length === 2) {
+            m = parseInt(parts[0], 10);
+            yrBE = parseInt(parts[1], 10);
+            if (yrBE < 2500 && yrBE > 1900) yrBE += 543;
+          } else {
+            const d = parseDateDMY(c.date);
+            if (d) {
+              m = d.getMonth() + 1;
+              yrBE = d.getFullYear() + 543;
+            }
+          }
+          if (yrBE >= 2565) {
+            contribsActiveEra += amt;
+            if (m >= 1 && m <= 12) {
+              const yrCE = yrBE - 543;
+              contribsActiveEraList.push({
+                date: new Date(yrCE, m - 1, CONTRIB_DAY),
+                amount: -amt
+              });
+            }
+          } else if (yrBE > 0 && yrBE < 2565) {
+            contribsBefore65 += amt;
+          }
+        });
+      }
+
+      const rawTotalContrib = (port && port.totalContrib != null) ? (parseFloat(port.totalContrib) || 0) : contribsActiveEra;
+      const effectiveNewContrib = (contribsBefore65 > 0) ? contribsActiveEra : rawTotalContrib;
+      const activeBase = (port && port.startingCost && port.startingCost > 0)
+        ? parseFloat(port.startingCost)
+        : BASE_DEC_2564.TOTAL_VALUE;
+      const activeCost = activeBase + effectiveNewContrib;
+      const lifetimeBase = BASE_DEC_2564.TRUE_PRINCIPAL;
+      const lifetimeCost = lifetimeBase + effectiveNewContrib;
+
+      const activeCashflows = [];
+      if (activeBase > 1) {
+        activeCashflows.push({ date: new Date(2021, 11, 31), amount: -activeBase });
+      }
+      contribsActiveEraList.forEach(cf => activeCashflows.push(cf));
+      activeCashflows.sort((a, b) => a.date.getTime() - b.date.getTime());
+
+      return {
+        contribsActiveEra,
+        contribsBefore65,
+        effectiveNewContrib,
+        activeBase,
+        activeCost,
+        lifetimeBase,
+        lifetimeCost,
+        activeCashflows
+      };
+    }
+
+    // ─── Modified Dietz Return (ใช้ strict > startMs ป้องกันนับกระแสเงินสดซ้ำ) ───
+    function calcModifiedDietz(startVal, endVal, cashflows, startMs, endMs) {
+      const spanMs = endMs - startMs;
+      let netCF = 0;
+      let weightedCF = 0;
+      if (spanMs > 0 && Array.isArray(cashflows)) {
+        for (let i = 0; i < cashflows.length; i++) {
+          const cf = cashflows[i];
+          const cfTime = cf.date.getTime();
+          if (cfTime > startMs && cfTime <= endMs) {
+            const contribAmt = -cf.amount; // XIRR sign convention: outflow = -
+            const weight = (endMs - cfTime) / spanMs;
+            netCF += contribAmt;
+            weightedCF += contribAmt * weight;
+          }
+        }
+      }
+      const profit = endVal - startVal - netCF;
+      const denom = startVal + weightedCF;
+      const pct = denom > 0
+        ? (profit / denom) * 100
+        : (startVal > 0 ? (profit / startVal) * 100 : 0);
+      return { profit, pct, netCF };
+    }
+
+    // ─── XIRR: คำนวณอัตราผลตอบแทนเฉลี่ยต่อปี (Damped Newton-Raphson + Bisection Fallback) ───
     // cashflows = [{ date: Date, amount: Number }]
     // เงินออก (นำส่ง) = ค่าลบ, มูลค่าปัจจุบัน = ค่าบวก (รายการสุดท้าย)
     function calcXIRR(cashflows, guess) {
       if (!cashflows || cashflows.length < 2) return null;
 
-      const dayMs = 24 * 60 * 60 * 1000;
-      const d0 = cashflows[0].date.getTime();
+      let hasPos = false;
+      let hasNeg = false;
+      let maxAbsCf = 0;
+      const sorted = cashflows
+        .filter(cf => cf && cf.date instanceof Date && isFinite(cf.date.getTime()) && isFinite(cf.amount))
+        .sort((a, b) => a.date.getTime() - b.date.getTime());
 
-      let rate = guess || 0.1;
-      const maxIter = 100;
-      const tol = 1e-7;
-
-      for (let iter = 0; iter < maxIter; iter++) {
-        let fVal = 0;
-        let fDeriv = 0;
-
-        for (let i = 0; i < cashflows.length; i++) {
-          const t = (cashflows[i].date.getTime() - d0) / (365.25 * dayMs);
-          const denom = Math.pow(1 + rate, t);
-          if (!isFinite(denom) || denom === 0) return null;
-          fVal += cashflows[i].amount / denom;
-          fDeriv -= t * cashflows[i].amount / (denom * (1 + rate));
-        }
-
-        if (Math.abs(fDeriv) < 1e-14) return null;
-        const newRate = rate - fVal / fDeriv;
-        if (Math.abs(newRate - rate) < tol) return newRate;
-        rate = newRate;
-
-        if (rate < -0.99 || rate > 10) return null;
+      if (sorted.length < 2) return null;
+      for (let i = 0; i < sorted.length; i++) {
+        const amt = sorted[i].amount;
+        if (amt > 0) hasPos = true;
+        if (amt < 0) hasNeg = true;
+        if (Math.abs(amt) > maxAbsCf) maxAbsCf = Math.abs(amt);
       }
-      return null;
+      if (!hasPos || !hasNeg) return null;
+
+      const dayMs = 24 * 60 * 60 * 1000;
+      const d0 = sorted[0].date.getTime();
+      const dLast = sorted[sorted.length - 1].date.getTime();
+      if (dLast - d0 <= 0) return null;
+
+      const ts = sorted.map(cf => (cf.date.getTime() - d0) / (365 * dayMs));
+
+      const xnpv = (rate) => {
+        if (rate <= -1) return NaN;
+        let sum = 0;
+        const base = 1 + rate;
+        for (let i = 0; i < sorted.length; i++) {
+          const denom = Math.pow(base, ts[i]);
+          if (!isFinite(denom) || denom === 0) return NaN;
+          sum += sorted[i].amount / denom;
+        }
+        return sum;
+      };
+
+      const xnpvDeriv = (rate) => {
+        if (rate <= -1) return NaN;
+        let sum = 0;
+        const base = 1 + rate;
+        for (let i = 0; i < sorted.length; i++) {
+          const denom = Math.pow(base, ts[i] + 1);
+          if (!isFinite(denom) || denom === 0) return NaN;
+          sum -= (ts[i] * sorted[i].amount) / denom;
+        }
+        return sum;
+      };
+
+      const tol = 1e-7;
+      const npvTol = Math.max(1e-4, maxAbsCf * 1e-5);
+      let rate = (typeof guess === 'number' && isFinite(guess) && guess > -0.99 && guess < 10) ? guess : 0.1;
+
+      for (let iter = 0; iter < 100; iter++) {
+        const fVal = xnpv(rate);
+        const fDeriv = xnpvDeriv(rate);
+        if (!isFinite(fVal) || !isFinite(fDeriv) || Math.abs(fDeriv) < 1e-14) break;
+        let newRate = rate - fVal / fDeriv;
+        if (!isFinite(newRate)) break;
+        if (newRate <= -0.99) newRate = (rate - 0.99) * 0.5;
+        if (newRate > 10) newRate = 10;
+        if (Math.abs(newRate - rate) < tol) {
+          const check = xnpv(newRate);
+          if (isFinite(check) && Math.abs(check) <= npvTol) return newRate;
+          break;
+        }
+        rate = newRate;
+      }
+
+      // Bisection fallback for negative/steep cashflow curves
+      const grid = [-0.99, -0.9, -0.7, -0.5, -0.3, -0.15, -0.05, 0, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10];
+      let lo = null;
+      let hi = null;
+      let fLo = NaN;
+      for (let i = 0; i < grid.length - 1; i++) {
+        const a = grid[i];
+        const b = grid[i + 1];
+        const fa = xnpv(a);
+        const fb = xnpv(b);
+        if (isFinite(fa) && Math.abs(fa) <= npvTol) return a;
+        if (isFinite(fb) && Math.abs(fb) <= npvTol) return b;
+        if (isFinite(fa) && isFinite(fb) && ((fa < 0 && fb > 0) || (fa > 0 && fb < 0))) {
+          lo = a;
+          hi = b;
+          fLo = fa;
+          break;
+        }
+      }
+      if (lo === null || hi === null) return null;
+
+      for (let iter = 0; iter < 120; iter++) {
+        const mid = (lo + hi) * 0.5;
+        const fMid = xnpv(mid);
+        if (!isFinite(fMid)) return null;
+        if (Math.abs(fMid) <= npvTol || Math.abs(hi - lo) < tol) return mid;
+        if ((fLo < 0 && fMid < 0) || (fLo > 0 && fMid > 0)) {
+          lo = mid;
+          fLo = fMid;
+        } else {
+          hi = mid;
+        }
+      }
+      return (lo + hi) * 0.5;
     }
 
-    // สร้างและแสดง XIRR หลายช่วงเวลา
+    // สร้างและแสดง XIRR หลายช่วงเวลา (ช่วง < 1 ปี แสดงเป็น Modified Dietz สะสม)
     function renderXIRRs(port, totalValue) {
       const xirrCard = document.getElementById('xirr-card');
       const xirrList = document.getElementById('xirr-list');
@@ -913,20 +1319,8 @@
         return;
       }
 
-      const allCashflows = [];
-      port.contribs.forEach(c => {
-        const parts = c.date.split('/');
-        if (parts.length === 2) {
-          const m = parseInt(parts[0]) - 1;
-          let y = parseInt(parts[1]);
-          if (y > 2500) y = y - 543;
-          allCashflows.push({ date: new Date(y, m, CONTRIB_DAY), amount: -c.amount });
-        }
-      });
-      if (port.startingCost > 1) {
-        allCashflows.push({ date: new Date(2021, 11, 31), amount: -port.startingCost });
-      }
-      allCashflows.sort((a, b) => a.date.getTime() - b.date.getTime());
+      const metrics = getEffectivePortfolioMetrics(port);
+      const allCashflows = metrics.activeCashflows;
 
       if (allCashflows.length === 0) {
         xirrCard.style.display = 'none';
@@ -935,7 +1329,10 @@
 
       const firstDate = allCashflows[0].date;
       const now = new Date();
-      const overallCashflows = [...allCashflows, { date: now, amount: totalValue }];
+      const parsedEnd = allData && allData.endDate ? parseDateDMY(allData.endDate) : null;
+      const asOfDate = (parsedEnd && parsedEnd.getTime() <= now.getTime()) ? parsedEnd : now;
+      const asOfMs = asOfDate.getTime();
+      const overallCashflows = [...allCashflows, { date: asOfDate, amount: totalValue }];
       const overallXirr = calcXIRR(overallCashflows, 0.05);
 
       if (overallXirr === null || !isFinite(overallXirr)) {
@@ -953,35 +1350,38 @@
       ];
 
       const snaps = port.snapshots || [];
-      let html = '';
 
       // Update overall XIRR in the header
       const overallXirrElement = document.getElementById('overall-xirr-val');
       if (overallXirrElement) {
-        overallXirrElement.textContent = (overallXirr * 100).toFixed(2) + '%';
+        const sign = overallXirr >= 0 ? '+' : '';
+        overallXirrElement.textContent = `${sign}${(overallXirr * 100).toFixed(2)}%/ปี`;
         overallXirrElement.style.color = overallXirr >= 0 ? '#4caf50' : '#f44336';
       }
 
-      // ดึงมูลค่าพอร์ตย้อนหลัง
+      // ดึงมูลค่าพอร์ตย้อนหลัง พร้อมวันที่จริงของ snapshot เพื่อไม่ให้เกิดความคลาดเคลื่อนของ cashflow
       const getHistVal = (tDate) => {
-        // 1. หา Snapshot ที่ตรงกับวันที่เป๊ะๆ (บวกลบไม่เกิน 15 วัน)
+        const targetMs = tDate.getTime();
+        // 1. หา Snapshot ที่ใกล้เคียงที่สุด (ไม่เกิน 7 วัน)
         const closestSnap = snaps.reduce((closest, snap) => {
-          const diff = Math.abs(snap.date - tDate.getTime());
-          if (diff < 15 * dayMs && diff < closest.diff) {
+          const diff = Math.abs(snap.date - targetMs);
+          if (diff <= 7 * dayMs && diff < closest.diff) {
             return { snap: snap, diff: diff };
           }
           return closest;
         }, { snap: null, diff: Infinity });
-        if (closestSnap.snap) return closestSnap.snap.value;
+        if (closestSnap.snap) {
+          return { value: closestSnap.snap.value, date: new Date(closestSnap.snap.date) };
+        }
 
-        // 2. ถ้าไม่มี ให้หา Snapshot ก่อนหน้า และ หลังจาก วันที่ต้องการ เพื่อทำ Interpolation
+        // 2. ถ้าไม่มี ให้หา Snapshot ก่อนหน้า และ หลัง วันที่ต้องการ เพื่อทำ Interpolation
         let snapBefore = null;
         let snapAfter = null;
         snaps.forEach(snap => {
-          if (snap.date <= tDate.getTime()) {
+          if (snap.date <= targetMs) {
             if (!snapBefore || snap.date > snapBefore.date) snapBefore = snap;
           }
-          if (snap.date > tDate.getTime()) {
+          if (snap.date > targetMs) {
             if (!snapAfter || snap.date < snapAfter.date) snapAfter = snap;
           }
         });
@@ -991,7 +1391,7 @@
           const t0 = snapBefore.date;
 
           let v1 = totalValue;
-          let t1 = now.getTime();
+          let t1 = asOfMs;
 
           if (snapAfter) {
             v1 = snapAfter.value;
@@ -1003,53 +1403,64 @@
           allCashflows.forEach(cf => {
             const cfTime = cf.date.getTime();
             if (cfTime > t0 && cfTime <= t1) {
-              const contribAmt = -cf.amount; // flip กลับเป็นบวก เพราะนี่คือเงินที่ "เข้า" พอร์ต
+              const contribAmt = -cf.amount;
               cTotal += contribAmt;
-              if (cfTime <= tDate.getTime()) {
+              if (cfTime <= targetMs) {
                 cBeforeT += contribAmt;
               }
             }
           });
 
-          if (t1 === t0) return v0 + cBeforeT; // ป้องกัน Divide-by-zero ถ้ามีเวลาผ่านไป 0 วัน
+          if (t1 === t0) return { value: v0 + cBeforeT, date: tDate };
 
-          // ประมาณการกำไรตามสัดส่วนเวลา
-          const totalProfit = (v1 - v0) - cTotal; // กำไรจริง ไม่รวมเงินนำส่งใหม่
-          const timeRatio = (tDate.getTime() - t0) / (t1 - t0);
+          const totalProfit = (v1 - v0) - cTotal;
+          const timeRatio = (targetMs - t0) / (t1 - t0);
           const estimatedProfit = totalProfit * timeRatio;
 
-          return v0 + cBeforeT + estimatedProfit; // บวกเงินนำส่งที่เกิดไปแล้ว + กำไรตามสัดส่วน
+          return { value: v0 + cBeforeT + estimatedProfit, date: tDate };
         }
 
-        return null; // ไม่มีข้อมูลอ้างอิง
+        return null;
       };
 
       let pastPeriodsHtml = '';
 
       periods.forEach(p => {
-        const targetDate = new Date(now.getFullYear(), now.getMonth() - p.months, now.getDate());
+        const targetDate = new Date(asOfDate.getFullYear(), asOfDate.getMonth() - p.months, asOfDate.getDate());
         if (targetDate > firstDate) {
-          const startVal = getHistVal(targetDate);
-          if (startVal !== null) {
-            const periodCashflows = [{ date: targetDate, amount: -startVal }];
-            allCashflows.forEach(cf => {
-              if (cf.date > targetDate && cf.date <= now) {
-                periodCashflows.push({ date: cf.date, amount: cf.amount });
-              }
-            });
-            periodCashflows.push({ date: now, amount: totalValue });
-
-            const pXirr = calcXIRR(periodCashflows, overallXirr);
-            if (pXirr !== null && isFinite(pXirr)) {
+          const hist = getHistVal(targetDate);
+          if (hist !== null && hist.value > 0 && hist.date.getTime() < asOfMs) {
+            if (p.months < 12) {
+              // ช่วงต่ำกว่า 1 ปี ใช้ Modified Dietz (สะสม) ไม่แปลงเป็นรายปีเพื่อป้องกันตัวเลขเพี้ยน
+              const dietz = calcModifiedDietz(hist.value, totalValue, allCashflows, hist.date.getTime(), asOfMs);
+              const sign = dietz.pct >= 0 ? '+' : '';
               pastPeriodsHtml += `
             <div class="dashed-row" style="display:flex; justify-content:space-between; align-items:center; padding: 6px 4px; border-radius: 4px; transition: background 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'">
               <div style="font-size:13px; color:var(--text); opacity:0.8;">${p.label}</div>
-              <div style="font-size:14px; font-weight:600; color:${pXirr >= 0 ? '#4caf50' : '#f44336'};">${(pXirr * 100).toFixed(2)}%</div>
+              <div style="font-size:14px; font-weight:600; color:${dietz.pct >= 0 ? '#4caf50' : '#f44336'};">${sign}${dietz.pct.toFixed(2)}% <span style="font-size:10px; color:var(--muted); font-weight:400;">(สะสม)</span></div>
             </div>
           `;
+            } else {
+              const periodCashflows = [{ date: hist.date, amount: -hist.value }];
+              allCashflows.forEach(cf => {
+                if (cf.date > hist.date && cf.date <= asOfDate) {
+                  periodCashflows.push({ date: cf.date, amount: cf.amount });
+                }
+              });
+              periodCashflows.push({ date: asOfDate, amount: totalValue });
+
+              const pXirr = calcXIRR(periodCashflows, overallXirr);
+              if (pXirr !== null && isFinite(pXirr)) {
+                const sign = pXirr >= 0 ? '+' : '';
+                pastPeriodsHtml += `
+            <div class="dashed-row" style="display:flex; justify-content:space-between; align-items:center; padding: 6px 4px; border-radius: 4px; transition: background 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'">
+              <div style="font-size:13px; color:var(--text); opacity:0.8;">${p.label}</div>
+              <div style="font-size:14px; font-weight:600; color:${pXirr >= 0 ? '#4caf50' : '#f44336'};">${sign}${(pXirr * 100).toFixed(2)}%/ปี</div>
+            </div>
+          `;
+              }
             }
           } else {
-            // ไม่มีข้อมูลให้แสดงบอกตรงๆ แทนการประมาณค่า
             pastPeriodsHtml += `
           <div class="dashed-row" style="display:flex; justify-content:space-between; align-items:center; padding: 6px 4px; border-radius: 4px; transition: background 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'">
             <div style="font-size:13px; color:var(--text); opacity:0.8;">${p.label}</div>
@@ -1061,7 +1472,6 @@
       });
 
       if (pastPeriodsHtml === '') {
-        // ถ้าไม่มีข้อมูลเลย ให้แสดงว่าไม่มี
         pastPeriodsHtml = `<div style="font-size:11px; color:var(--muted); text-align:center; padding:4px;">ไม่มีประวัติย้อนหลัง</div>`;
       }
 
@@ -1087,7 +1497,8 @@
       let selectHtml = '<option value="">-- เลือกแผน --</option>';
       const sortedPlans = [...allData.plans].sort((a, b) => a.label.localeCompare(b.label));
       sortedPlans.forEach(p => {
-        selectHtml += `<option value="${p.label}" ${planName === p.label ? 'selected' : ''}>${p.label}</option>`;
+        const safeLabel = escapeHtml(p.label);
+        selectHtml += `<option value="${safeLabel}" ${planName === p.label ? 'selected' : ''}>${safeLabel}</option>`;
       });
 
       div.innerHTML = `
@@ -1105,8 +1516,9 @@
         sum += parseFloat(el.value) || 0;
       });
       const sumEl = document.getElementById('mock-plan-sum' + suffix);
-      sumEl.innerText = `รวม: ${sum}%`;
-      sumEl.style.color = sum === 100 ? '#4caf50' : '#f44336';
+      const displaySum = Number(sum.toFixed(2));
+      sumEl.innerText = `รวม: ${displaySum}%`;
+      sumEl.style.color = Math.abs(sum - 100) < 0.01 ? '#4caf50' : '#f44336';
       return sum;
     }
 
@@ -1121,7 +1533,7 @@
       if (!dateStr || !capital) return showToast('กรุณาระบุวันที่และเงินต้น', null, 'error');
 
       const sum = calcMockSum(suffix);
-      if (sum !== 100) return showToast('สัดส่วนแผนต้องรวมกันให้ได้ 100% พอดี', null, 'error');
+      if (Math.abs(sum - 100) > 0.01) return showToast('สัดส่วนแผนต้องรวมกันให้ได้ 100% พอดี', null, 'error');
 
       const allocations = {};
       const rows = document.getElementById('mock-plan-list' + suffix).children;
@@ -1149,7 +1561,24 @@
       const btn = document.getElementById('btn-save-mock' + suffix);
       btn.innerText = 'กำลังบันทึก...'; btn.disabled = true;
 
-      // Both Mock Port 1 and 2 will now save to the cloud database
+      // Mock Port 2 เก็บแยกใน localStorage เพื่อไม่ทับ Mock Port 1 (แถว 2) ใน Google Sheet
+      if (suffix === '-2') {
+        const pData = {
+          startDate: targetTime,
+          startCapital: capital,
+          allocations: allocations
+        };
+        allData['mockPort-2'] = pData;
+        safeSetStorage('gpf_mock_port-2', JSON.stringify(pData));
+        btn.innerText = '✅ บันทึกในเครื่องสำเร็จ!';
+        setTimeout(() => {
+          btn.innerText = 'บันทึกพอร์ต 2';
+          btn.disabled = false;
+          renderMockPort(pData, suffix);
+        }, 600);
+        return;
+      }
+
       try {
         const res = await apiCall({
           action: 'save_mock_port',
@@ -1165,26 +1594,21 @@
             startCapital: capital,
             allocations: allocations
           };
-          if (suffix === '-2') {
-            allData['mockPort-2'] = pData;
-            localStorage.setItem('gpf_mock_port-2', JSON.stringify(pData));
-          } else {
-            allData.mockPort = pData;
-          }
+          allData.mockPort = pData;
 
           // Clear main cache so next reload fetches latest from server
-          localStorage.removeItem("gpfnav_data_v3");
+          safeRemoveStorage("gpfnav_data_v3");
 
           btn.innerText = '✅ บันทึกสำเร็จ!';
           setTimeout(() => {
-            btn.innerText = 'บันทึกพอร์ตจำลอง';
+            btn.innerText = 'บันทึกพอร์ต 1';
             btn.disabled = false;
             renderMockPort(pData, suffix);
           }, 800);
         }
       } catch (e) {
         if (e.message !== "Canceled by user") showToast('Error: ' + e.message, null, 'error');
-        btn.innerText = suffix === '-2' ? 'บันทึกพอร์ต 2' : 'บันทึกพอร์ต 1';
+        btn.innerText = 'บันทึกพอร์ต 1';
         btn.disabled = false;
       }
     }
@@ -1194,24 +1618,34 @@
       const btn = document.getElementById('btn-clear-mock' + suffix);
       btn.innerText = 'กำลังล้าง...'; btn.disabled = true;
 
+      if (suffix === '-2') {
+        allData['mockPort-2'] = null;
+        safeRemoveStorage('gpf_mock_port-2');
+        btn.innerText = '🗑️ ล้างค่า';
+        btn.disabled = false;
+        showToast('ล้างข้อมูลพอร์ตจำลอง 2 สำเร็จ!');
+        renderMockPort(null, '-2');
+        return;
+      }
+
       try {
         const res = await apiCall({
           action: 'clear_mock_port',
           portIndex: suffix
         });
         if (res.success) {
-          if (suffix === '-2') {
-            allData['mockPort-2'] = null;
-            localStorage.removeItem('gpf_mock_port-2');
-          } else {
-            allData.mockPort = null;
-          }
-          localStorage.removeItem("gpfnav_data_v3");
+          allData.mockPort = null;
+          safeRemoveStorage("gpfnav_data_v3");
           showToast('ล้างข้อมูลสำเร็จ!');
           location.reload();
         }
       } catch (e) {
-        if (e.message !== "Canceled by user") showToast('Error: ' + e.message, null, 'error');
+        if (e.message !== "Canceled by user") {
+          const msg = e.message === 'Invalid action'
+            ? 'ฝั่ง Apps Script ยังไม่มีคำสั่ง clear_mock_port (กรุณาอัปเดต Code.gs)'
+            : 'Error: ' + e.message;
+          showToast(msg, null, 'error');
+        }
         btn.innerText = '🗑️ ล้างค่า'; btn.disabled = false;
       }
     }
@@ -1240,18 +1674,15 @@
       });
 
       let totalMockValue = 0;
+      let effectiveTotalCost = 0;
+      let effectiveContribAmt = 0;
+      let skippedPlans = 0;
       let breakdownHtml = '';
       const searchDates = allData.fullDates || allData.dates;
+      const dateTs = getDateTimestamps(searchDates);
 
-      let closestIdx = 0;
-      let minDiff = Infinity;
-      searchDates.forEach((dStr, idx) => {
-        const diff = Math.abs(new Date(dStr).getTime() - mockData.startDate);
-        if (diff < minDiff) {
-          minDiff = diff;
-          closestIdx = idx;
-        }
-      });
+      let closestIdx = findClosestDateIndex(dateTs, mockData.startDate);
+      if (closestIdx < 0) closestIdx = 0;
 
       const breakdownEl = document.getElementById('mock-breakdown' + suffix);
       breakdownEl.innerHTML = '';
@@ -1262,9 +1693,9 @@
         port.contribs.forEach(c => {
           const parts = c.date.split('/');
           if (parts.length === 2) {
-            let year = parseInt(parts[1]);
+            let year = parseInt(parts[1], 10);
             year = toGregorianYear(year);
-            const cTime = new Date(year, parseInt(parts[0]) - 1, CONTRIB_DAY).getTime();
+            const cTime = new Date(year, parseInt(parts[0], 10) - 1, CONTRIB_DAY).getTime();
             if (cTime > mockData.startDate) {
               validContribs.push({ amount: c.amount, time: cTime });
             }
@@ -1272,13 +1703,11 @@
         });
       }
 
-      let totalContribAmt = 0;
-      validContribs.forEach(c => totalContribAmt += c.amount);
-
       let totalAllocatedPct = 0;
       Object.keys(mockData.allocations).forEach(plan => {
         const pct = mockData.allocations[plan];
         totalAllocatedPct += pct;
+        const safePlan = escapeHtml(plan);
         const initialCapital = mockData.startCapital * (pct / 100);
         const pData = allData.plans.find(x => x.label === plan || x.key === plan);
 
@@ -1287,13 +1716,14 @@
           const startNav = dataArr[closestIdx];
 
           if (!startNav || startNav <= 0) {
+            skippedPlans++;
             breakdownHtml += `
             <div class="table-row" style="align-items: flex-start; justify-content: space-between;">
               <div style="display:flex; gap:8px; flex:1; min-width:0; padding-right:8px;">
                 <div style="width:10px; height:10px; border-radius:50%; background-color:${pData.color || '#58a6ff'}; margin-top:5px; flex-shrink:0;"></div>
                 <div style="flex:1; min-width:0;">
-                  <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-0.3px;">${plan}</div>
-                  <div style="color:#f85149;font-size:11px;">⚠️ แผนนี้ยังไม่มีข้อมูล ณ วันที่เลือก จึงถูกข้ามการคำนวณ</div>
+                  <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-0.3px;">${safePlan}</div>
+                  <div style="color:#f85149;font-size:11px;">⚠️ แผนนี้ยังไม่มีข้อมูล ณ วันที่เลือก จึงถูกข้ามการคำนวณ (ไม่รวมในต้นทุน)</div>
                 </div>
               </div>
             </div>`;
@@ -1301,19 +1731,17 @@
           }
 
           const lastNav = getLastValidValue(dataArr);
-          if (!lastNav) return;
+          if (!lastNav || lastNav <= 0) {
+            skippedPlans++;
+            return;
+          }
 
           let mockUnits = initialCapital / startNav;
           let planContribAmt = 0;
 
           validContribs.forEach(c => {
-            let cIdx = 0;
-            let cMinDiff = Infinity;
-            searchDates.forEach((dStr, idx) => {
-              const diff = Math.abs(new Date(dStr).getTime() - c.time);
-              if (diff < cMinDiff) { cMinDiff = diff; cIdx = idx; }
-            });
-            const cNav = dataArr[cIdx];
+            const cIdx = findClosestDateIndex(dateTs, c.time);
+            const cNav = cIdx >= 0 ? dataArr[cIdx] : null;
             if (cNav && cNav > 0) {
               const cAmt = c.amount * (pct / 100);
               mockUnits += cAmt / cNav;
@@ -1325,11 +1753,15 @@
           totalMockValue += val;
 
           const totalCostForPlan = initialCapital + planContribAmt;
+          effectiveTotalCost += totalCostForPlan;
+          effectiveContribAmt += planContribAmt;
           const planPl = val - totalCostForPlan;
           const planPlPct = totalCostForPlan > 0 ? (planPl / totalCostForPlan) * 100 : 0;
           const color = planPl >= 0 ? '#4caf50' : '#f44336';
 
           let contribText = planContribAmt > 0 ? ` + เงินนำส่งใหม่ ${formatMoney(planContribAmt)} ฿` : '';
+          const startDateObj = parseDateDMY(searchDates[closestIdx]);
+          const startDateLabel = startDateObj ? startDateObj.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : (searchDates[closestIdx] || '');
 
           breakdownHtml += `
         <div class="table-row" style="align-items: flex-start; justify-content: space-between;">
@@ -1337,8 +1769,8 @@
             <div style="width:10px; height:10px; border-radius:50%; background-color:${pData.color || '#58a6ff'}; margin-top:5px; flex-shrink:0;"></div>
             <div style="flex:1; min-width:0;">
               <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-0.3px;">
-                ${plan}
-                <span style="font-size:10px; color:var(--muted); font-weight:normal; margin-left:4px;">(เริ่ม ${new Date(searchDates[closestIdx]).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })})</span>
+                ${safePlan}
+                <span style="font-size:10px; color:var(--muted); font-weight:normal; margin-left:4px;">(เริ่ม ${startDateLabel})</span>
               </div>
               <div style="color:#8b949e;font-size:11px;">${mockUnits.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} หน่วย (เงินต้นเริ่ม @${startNav.toFixed(4)}${contribText})</div>
               <div style="font-size:12px;color:${color};">กำไร: ${planPl >= 0 ? '+' : ''}${formatMoney(planPl)} ฿ (${planPlPct.toFixed(2)}%)</div>
@@ -1361,6 +1793,8 @@
         const unallocatedCash = unallocatedCapital + unallocatedContrib;
 
         totalMockValue += unallocatedCash;
+        effectiveTotalCost += unallocatedCash;
+        effectiveContribAmt += unallocatedContrib;
         let contribText = unallocatedContrib > 0 ? ` + เงินนำส่งใหม่ ${formatMoney(unallocatedContrib)} ฿` : '';
 
         breakdownHtml += `
@@ -1381,11 +1815,14 @@
 
       breakdownEl.innerHTML = breakdownHtml;
 
-      let titleHtml = `<div style="font-size:11px; color:var(--muted);">มูลค่าพอร์ตจำลอง (รวมเงินนำส่งสะสม ${formatMoney(totalContribAmt)} ฿)</div>`;
-      document.getElementById('mock-val' + suffix).previousElementSibling.outerHTML = titleHtml;
+      const titleEl = document.getElementById('mock-val' + suffix).previousElementSibling;
+      if (titleEl) {
+        const skipNote = skippedPlans > 0 ? ` • ข้าม ${skippedPlans} แผน` : '';
+        titleEl.textContent = `มูลค่าพอร์ตจำลอง (รวมเงินนำส่งสะสม ${formatMoney(effectiveContribAmt)} ฿${skipNote})`;
+      }
       document.getElementById('mock-val' + suffix).innerText = formatMoney(totalMockValue) + ' ฿';
 
-      const totalCost = mockData.startCapital + totalContribAmt;
+      const totalCost = effectiveTotalCost;
 
       const totalPl = totalMockValue - totalCost;
       const totalPlPct = totalCost > 0 ? (totalPl / totalCost) * 100 : 0;
@@ -1397,20 +1834,11 @@
       return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
-    // ─── การจัดการและคำนวณกำไรสุทธิ 2 มิติ (Active Era vs Lifetime Wealth) ───
-    const BASE_DEC_2564 = {
-      TOTAL_VALUE: 117008.99,      // มูลค่ารวมทั้งสิ้น ณ 31 ธ.ค. 2564 (ฐานเริ่มบริหารเอง)
-      PAST_PROFIT: 16715.30,       // ผลประโยชน์สะสมก่อนปี 2565
-      COMPENSATION: 23638.61,      // เงินชดเชยยกมา ณ 31 ธ.ค. 2564
-      MEMBER_AND_GOV: 76655.08,    // เงินสะสม + เงินสมทบยกมา ณ 31 ธ.ค. 2564
-      TRUE_PRINCIPAL: 100293.69    // เงินต้นแท้จริงยกมา (76,655.08 + 23,638.61)
-    };
-
-    let currentPnlMode = localStorage.getItem('gpf_pnl_mode') || 'active'; // 'active' หรือ 'lifetime'
+    let currentPnlMode = safeGetStorage('gpf_pnl_mode', 'active') || 'active'; // 'active' หรือ 'lifetime'
 
     function switchPnlMode(mode) {
       currentPnlMode = mode;
-      localStorage.setItem('gpf_pnl_mode', mode);
+      safeSetStorage('gpf_pnl_mode', mode);
       updatePnlDisplay();
     }
 
@@ -1418,32 +1846,8 @@
       if (!allData || !allData.myPort) return;
       const port = allData.myPort;
       const totalValue = window.globalTotalValue || 0;
-      const totalContrib = port.totalContrib || 0;
-
-      // ─── แยกยอดเงินนำส่ง: ก่อนปี 2565 vs ตั้งแต่ปี 2565 เป็นต้นไป ───
-      // ป้องกันการนับซ้ำ: หากชีตมีบันทึกเงินส่งตั้งแต่ปี 2560 เงินช่วงปี 60-64 ถูกรวมอยู่ใน 117,008.99 แล้ว
-      let contribsActiveEra = 0; // เงินส่งใหม่ (ปี 2565 - ปัจจุบัน)
-      let contribsBefore65 = 0;   // เงินส่งเก่า (ก่อนปี 2565 เช่น 2560-2564)
-      
-      if (port.contribs && port.contribs.length > 0) {
-        port.contribs.forEach(c => {
-          let yr = 0;
-          if (c.date) {
-            const parts = c.date.split('/');
-            yr = parseInt(parts[1] || parts[0]);
-            if (yr < 2500 && yr > 2000) yr += 543;
-          }
-          const amt = parseFloat(c.amount) || 0;
-          if (yr >= 2565) {
-            contribsActiveEra += amt;
-          } else if (yr > 0 && yr < 2565) {
-            contribsBefore65 += amt;
-          }
-        });
-      }
-
-      // หากมีบันทึกเงินส่งก่อนปี 65 ในชีต ให้ใช้เงินส่งใหม่เฉพาะปี 65+ เพื่อไม่ให้เกิดการนับเบิ้ล
-      const effectiveNewContrib = (contribsBefore65 > 0) ? contribsActiveEra : totalContrib;
+      const metrics = getEffectivePortfolioMetrics(port);
+      const effectiveNewContrib = metrics.effectiveNewContrib;
 
       const btnActive = document.getElementById('tab-pnl-active');
       const btnLifetime = document.getElementById('tab-pnl-lifetime');
@@ -1457,17 +1861,17 @@
       const valPlPct = document.getElementById('val-pl-pct');
 
       // 1) Active Era (เริ่ม 1 ม.ค. 65 - ปัจจุบัน)
-      // ฐานตั้งต้นคือมูลค่ารวม ณ 31 ธ.ค. 64 (117,008.99) + เงินส่งใหม่เฉพาะตั้งแต่ปี 65
-      const activeBase = (port.startingCost && port.startingCost > 0) ? port.startingCost : BASE_DEC_2564.TOTAL_VALUE;
-      const activeCost = activeBase + effectiveNewContrib;
+      // ฐานตั้งต้นคือมูลค่ารวม ณ 31 ธ.ค. 64 + เงินส่งใหม่เฉพาะตั้งแต่ปี 65
+      const activeBase = metrics.activeBase;
+      const activeCost = metrics.activeCost;
       const activeProfit = totalValue - activeCost;
       const activeProfitPct = activeCost > 0 ? (activeProfit / activeCost) * 100 : 0;
 
       // 2) Lifetime Wealth (ตลอดอายุราชการ)
       // เงินต้นจริง = (เงินสะสม+สมทบ 76,655.08 + ชดเชย 23,638.61 = 100,293.69) + เงินส่งใหม่ตั้งแต่ปี 65
       // หมายเหตุ: ตัดดอกผลเก่า 16,715.30 ออกจากต้นทุน เพื่อให้นับเป็นกำไรแท้จริง
-      const lifetimeBase = BASE_DEC_2564.TRUE_PRINCIPAL;
-      const lifetimeCost = lifetimeBase + effectiveNewContrib;
+      const lifetimeBase = metrics.lifetimeBase;
+      const lifetimeCost = metrics.lifetimeCost;
       const lifetimeProfit = totalValue - lifetimeCost;
       const lifetimeProfitPct = lifetimeCost > 0 ? (lifetimeProfit / lifetimeCost) * 100 : 0;
 
@@ -1485,7 +1889,7 @@
           btnLifetime.style.fontWeight = '700';
         }
         if (bannerLabel) bannerLabel.textContent = 'กำไรตลอดอายุราชการ';
-        if (bannerSub) bannerSub.innerHTML = `เงินต้นจริงยกมา <b>100,293.69 ฿</b> (ตัดดอกผลเก่า) + เงินส่งใหม่ <b>${formatMoney(effectiveNewContrib)} ฿</b>`;
+        if (bannerSub) bannerSub.innerHTML = `เงินต้นจริงยกมา <b>${formatMoney(lifetimeBase)} ฿</b> (ตัดดอกผลเก่า) + เงินส่งใหม่ <b>${formatMoney(effectiveNewContrib)} ฿</b>`;
         if (costTitle) costTitle.textContent = 'เงินต้นจริงสะสม';
         if (valCost) valCost.textContent = formatMoney(lifetimeCost);
 
@@ -1524,7 +1928,7 @@
           btnLifetime.style.fontWeight = '600';
         }
         if (bannerLabel) bannerLabel.textContent = 'กำไรพอร์ตบริหารเอง';
-        if (bannerSub) bannerSub.innerHTML = `ฐาน 31 ธ.ค. 64 <b>(117,008.99 ฿)</b> + เงินส่งใหม่ <b>${formatMoney(effectiveNewContrib)} ฿</b>`;
+        if (bannerSub) bannerSub.innerHTML = `ฐาน 31 ธ.ค. 64 <b>(${formatMoney(activeBase)} ฿)</b> + เงินส่งใหม่ <b>${formatMoney(effectiveNewContrib)} ฿</b>`;
         if (costTitle) costTitle.textContent = 'ต้นทุนฐานรวม';
         if (valCost) valCost.textContent = formatMoney(activeCost);
 
@@ -1584,8 +1988,9 @@
         if (selTradeN) selTradeN.appendChild(opt.cloneNode(true));
       });
 
-      // Calculate totals
-      const totalCost = port.startingCost + port.totalContrib;
+      // Calculate totals (Single Source of Truth + Two-Pass เพื่อคำนวณ % สัดส่วนแผนแม่นยำ)
+      const metrics = getEffectivePortfolioMetrics(port);
+      const totalCost = metrics.activeCost;
       let totalValue = 0;
 
       const breakdownEl = document.getElementById('plan-breakdown');
@@ -1597,39 +2002,51 @@
         const donutLabels = [];
         const donutData = [];
         const donutColors = [];
+        const unitRows = [];
 
+        // Pass 1: รวมมูลค่าพอร์ตทั้งหมดก่อน (กันสัดส่วน % แผนแรกแสดง 100.0% และกัน null.toFixed crash)
         port.units.forEach(u => {
-          // Find latest NAV for this plan
           const pData = allData.plans.find(x => x.label === u.plan || x.key === u.plan);
-          if (pData && pData.data.length > 0) {
-            const lastNav = getLastValidValue(pData.data);
-            const val = u.units * lastNav;
-            totalValue += val;
+          if (!pData) return;
+          const navArr = pData.fullData || pData.data;
+          if (!navArr || navArr.length === 0) return;
+          const lastNav = getLastValidValue(navArr);
+          if (!lastNav || lastNav <= 0) return;
+          const val = u.units * lastNav;
+          totalValue += val;
 
-            if (val > 0) {
-              donutLabels.push(u.plan);
-              donutData.push(val);
-              donutColors.push(pData.color || '#58a6ff');
-            }
+          if (val > 0) {
+            donutLabels.push(u.plan);
+            donutData.push(val);
+            donutColors.push(pData.color || '#58a6ff');
+          }
+          if (u.units > 0) {
+            unitRows.push({ u, pData, lastNav, val });
+          }
+        });
 
-            if (u.units > 0) {
-              let plHtml = '';
-              const allocPct = totalValue > 0 ? ((val / totalValue) * 100).toFixed(1) : '0.0';
-              const sumUnitCost = port.units.reduce((s, x) => s + (x.cost || 0), 0);
-              if (u.cost > 0 && Math.abs(sumUnitCost - totalCost) < 50) {
-                const planPl = val - u.cost;
-                const planPlPct = (planPl / u.cost) * 100;
-                const color = planPl >= 0 ? '#4caf50' : '#f44336';
-                plHtml = `<div style="font-size:12px;color:${color};">กำไร: ${planPl >= 0 ? '+' : ''}${formatMoney(planPl)} ฿ (${planPlPct.toFixed(2)}%)</div>`;
-              } else {
-                plHtml = `<div style="font-size:11px;color:#58a6ff;margin-top:2px;">สัดส่วน ${allocPct}% ของพอร์ต</div>`;
-              }
-              breakdownEl.innerHTML += `
+        // Pass 2: เรนเดอร์รายการแผนด้วย totalValue สุดท้าย
+        const sumUnitCost = port.units.reduce((s, x) => s + (x.cost || 0), 0);
+        const hasFullUnitCost = Math.abs(sumUnitCost - totalCost) < 50;
+        let breakdownRowsHtml = '';
+
+        unitRows.forEach(({ u, pData, lastNav, val }) => {
+          let plHtml = '';
+          const allocPct = totalValue > 0 ? ((val / totalValue) * 100).toFixed(1) : '0.0';
+          if (u.cost > 0 && hasFullUnitCost) {
+            const planPl = val - u.cost;
+            const planPlPct = (planPl / u.cost) * 100;
+            const color = planPl >= 0 ? '#4caf50' : '#f44336';
+            plHtml = `<div style="font-size:12px;color:${color};">กำไร: ${planPl >= 0 ? '+' : ''}${formatMoney(planPl)} ฿ (${planPlPct.toFixed(2)}%)</div>`;
+          } else {
+            plHtml = `<div style="font-size:11px;color:#58a6ff;margin-top:2px;">สัดส่วน ${allocPct}% ของพอร์ต</div>`;
+          }
+          breakdownRowsHtml += `
             <div class="table-row" style="align-items: flex-start; justify-content: space-between;">
               <div style="display:flex; gap:8px; flex:1; min-width:0; padding-right:8px;">
                 <div style="width:10px; height:10px; border-radius:50%; background-color:${pData.color || '#58a6ff'}; margin-top:5px; flex-shrink:0;"></div>
                 <div style="flex:1; min-width:0;">
-                  <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-0.3px;">${u.plan}</div>
+                  <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-0.3px;">${escapeHtml(u.plan)}</div>
                   <div style="color:#8b949e;font-size:11px;">${u.units.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} หน่วย</div>
                   ${plHtml}
                 </div>
@@ -1640,9 +2057,8 @@
               </div>
             </div>
           `;
-            }
-          }
         });
+        breakdownEl.innerHTML = breakdownRowsHtml;
 
         if (donutData.length > 0 && window.Chart) {
           document.getElementById('donut-container').style.display = 'flex';
@@ -1681,7 +2097,7 @@
                     title: function () { return null; },
                     label: function (context) {
                       const val = context.raw;
-                      const pct = ((val / totalValue) * 100).toFixed(1);
+                      const pct = totalValue > 0 ? ((val / totalValue) * 100).toFixed(1) : '0.0';
                       return `${pct}%`;
                     }
                   }
@@ -1703,6 +2119,17 @@
         console.warn('[XIRR] เรนเดอร์ไม่สำเร็จ:', e);
       }
 
+      // Direct 1D PnL จาก units × ΔNAV (ทำงานได้ทันทีแม้ไม่ได้กดบันทึก Snapshot เมื่อวาน)
+      const direct1D = calcDirect1DPnl(port, allData.plans);
+      const snap1dEl = document.getElementById('snap-1d');
+      if (snap1dEl && direct1D) {
+        const valColor = direct1D.profit > 0.01 ? '#4caf50' : (direct1D.profit < -0.01 ? '#f44336' : '#8b949e');
+        const valSign = direct1D.profit > 0.01 ? '+' : '';
+        const pctColor = direct1D.pct > 0.01 ? '#4caf50' : (direct1D.pct < -0.01 ? '#f44336' : '#8b949e');
+        const pctSign = direct1D.pct > 0.01 ? '+' : '';
+        snap1dEl.innerHTML = `<span style="color:var(--muted); margin-right:4px;">1D <span style="font-size:9px; font-weight:normal;">(NAV)</span></span> <div><span style="color:${valColor}; font-size:14px; font-weight:600; margin-right:4px;">${valSign}${formatMoney(direct1D.profit)}฿</span><span style="color:${pctColor}; font-size:11px; font-weight:500;">(${pctSign}${direct1D.pct.toFixed(2)}%)</span></div>`;
+      }
+
       // Calculate Historical Snapshot PnL
       if (port.snapshots && port.snapshots.length > 0) {
         const now = new Date().getTime();
@@ -1712,20 +2139,11 @@
         // Sort descending
         const snaps = [...port.snapshots].sort((a, b) => b.date - a.date);
 
-        // สร้าง allCashflows เพื่อใช้สำหรับ Dietz
-        const allCashflows = [];
-        if (port.contribs) {
-          port.contribs.forEach(c => {
-            const parts = c.date.split('/');
-            if (parts.length === 2) {
-              let y = parseInt(parts[1]);
-              if (y > 2500) y -= 543;
-              allCashflows.push({ date: new Date(y, parseInt(parts[0]) - 1, CONTRIB_DAY), amount: -c.amount });
-            }
-          });
-        }
+        // ใช้ cashflow ชุดเดียวจาก getEffectivePortfolioMetrics (ไม่นับซ้ำก่อนปี 65)
+        const allCashflows = metrics.activeCashflows;
 
         for (let p in periods) {
+          if (p === '1d' && direct1D) continue;
           const targetTime = now - (periods[p] * dayMs);
 
           let snap;
@@ -1741,35 +2159,10 @@
           const el = document.getElementById('snap-' + p);
           if (el) {
             if (snap) {
-              const valueDiff = totalValue - snap.value;
-
-              // Modified Dietz Return Calculation
-              const periodStartMs = snap.date;
-              const periodEndMs = now;
-              const totalDays = (periodEndMs - periodStartMs) / dayMs;
-
-              let netCF = 0, weightedCF = 0;
-              if (totalDays > 0) {
-                allCashflows.forEach(cf => {
-                  const contribAmt = -cf.amount;
-                  if (cf.date.getTime() >= periodStartMs && cf.date.getTime() <= periodEndMs) {
-                    const daysRemaining = (periodEndMs - cf.date.getTime()) / dayMs;
-                    const weight = daysRemaining / totalDays;
-                    netCF += contribAmt;
-                    weightedCF += contribAmt * weight;
-                  }
-                });
-              }
-
-              const absoluteProfit = totalValue - snap.value - netCF;
-
-              const denom = snap.value + weightedCF;
-              let dietzPct = 0;
-              if (denom > 0) {
-                dietzPct = (absoluteProfit / denom) * 100;
-              } else {
-                dietzPct = snap.value > 0 ? (absoluteProfit / snap.value) * 100 : 0;
-              }
+              // Modified Dietz Return Calculation (strict > startMs)
+              const dietz = calcModifiedDietz(snap.value, totalValue, allCashflows, snap.date, now);
+              const absoluteProfit = dietz.profit;
+              const dietzPct = dietz.pct;
 
               let valColor = '#8b949e';
               let valSign = '';
@@ -1799,9 +2192,10 @@
             }
           }
         }
-        // Render Chart
+        // Render Dual-Line Portfolio Growth Chart (มูลค่าพอร์ต vs ต้นทุนสะสม)
         const chartDataDates = [];
         const chartDataValues = [];
+        const chartDataCosts = [];
         const chartSnaps = [...snaps].reverse();
 
         let finalSnaps = chartSnaps;
@@ -1814,34 +2208,64 @@
           const d = new Date(s.date);
           chartDataDates.push(`${d.getDate()}/${d.getMonth() + 1}`);
           chartDataValues.push(s.value);
+          chartDataCosts.push(s.cost > 0 ? s.cost : null);
         });
 
+        // เพิ่มจุดล่าสุดวันนี้ถ้าต่างจาก snapshot สุดท้าย
+        const lastSnap = finalSnaps[finalSnaps.length - 1];
+        if (lastSnap && totalValue > 0) {
+          const lastSnapDay = new Date(lastSnap.date).toDateString();
+          const todayDay = new Date().toDateString();
+          if (lastSnapDay !== todayDay || Math.abs(lastSnap.value - totalValue) > 0.01) {
+            chartDataDates.push('วันนี้');
+            chartDataValues.push(totalValue);
+            chartDataCosts.push(window.globalTotalCost || metrics.activeCost);
+          }
+        }
+
         if (chartDataDates.length > 1 && window.Chart) {
-          // ปิดการแสดงผลกราฟชั่วคราวตามที่ผู้ใช้ต้องการ
-          // document.getElementById('chart-container').style.display = 'block';
           const container = document.getElementById('chart-container');
-          if (container.style.display !== 'none') {
+          if (container) {
+            container.style.display = 'block';
             const portCanvas = document.getElementById('portChart');
             if (window._portChartInstance) {
               try { window._portChartInstance.destroy(); } catch (e) {}
               window._portChartInstance = null;
             }
+            const allChartNums = [...chartDataValues, ...chartDataCosts].filter(v => typeof v === 'number' && isFinite(v) && v > 0);
+            const yMin = allChartNums.length ? Math.min(...allChartNums) * 0.99 : 0;
+            const yMax = allChartNums.length ? Math.max(...allChartNums) * 1.01 : undefined;
             const ctx = portCanvas.getContext('2d');
             window._portChartInstance = new Chart(ctx, {
               type: 'line',
               data: {
                 labels: chartDataDates,
-                datasets: [{
-                  label: 'มูลค่าพอร์ต',
-                  data: chartDataValues,
-                  borderColor: '#58a6ff',
-                  backgroundColor: 'rgba(88, 166, 255, 0.1)',
-                  borderWidth: 2,
-                  pointRadius: 0,
-                  pointHoverRadius: 4,
-                  fill: true,
-                  tension: 0.2
-                }]
+                datasets: [
+                  {
+                    label: 'มูลค่าพอร์ต',
+                    data: chartDataValues,
+                    borderColor: '#58a6ff',
+                    backgroundColor: 'rgba(88, 166, 255, 0.12)',
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    fill: true,
+                    tension: 0.2
+                  },
+                  {
+                    label: 'ต้นทุนสะสม',
+                    data: chartDataCosts,
+                    borderColor: '#f0b429',
+                    backgroundColor: 'transparent',
+                    borderWidth: 1.5,
+                    borderDash: [4, 4],
+                    pointRadius: 0,
+                    pointHoverRadius: 3,
+                    fill: false,
+                    spanGaps: true,
+                    tension: 0.1
+                  }
+                ]
               },
               options: {
                 responsive: true,
@@ -1850,13 +2274,15 @@
                   legend: { display: false },
                   tooltip: {
                     callbacks: {
-                      label: function (context) { return formatMoney(context.raw) + ' ฿'; }
+                      label: function (context) {
+                        return context.raw != null ? `${context.dataset.label}: ${formatMoney(context.raw)} ฿` : null;
+                      }
                     }
                   }
                 },
                 scales: {
                   x: { display: true, grid: { display: false, drawBorder: false }, ticks: { color: '#8b949e', font: { size: 9 }, maxTicksLimit: 6 } },
-                  y: { display: false, min: Math.min(...chartDataValues) * 0.99, max: Math.max(...chartDataValues) * 1.01 }
+                  y: { display: false, min: yMin, max: yMax }
                 },
                 interaction: { intersect: false, mode: 'index' },
               }
@@ -1878,38 +2304,34 @@
             dateSums[t.date] += t.amount;
           });
 
+          const searchDates = allData.fullDates || allData.dates || [];
+          const tradeDateTs = getDateTimestamps(searchDates);
+          let tradesHtml = '';
+
           [...port.trades].reverse().forEach(t => {
             let whatIfHtml = '';
             let oldNavStr = '';
             let newNavStr = '';
             const oldPlanData = allData.plans.find(x => x.label === t.oldPlan || x.key === t.oldPlan);
             const newPlanData = allData.plans.find(x => x.label === t.newPlan || x.key === t.newPlan);
+            const safeOldPlan = escapeHtml(t.oldPlan);
+            const safeNewPlan = escapeHtml(t.newPlan);
+            const safeNote = escapeHtml(t.note);
 
-            let finalDate = t.date;
-            if (oldPlanData && newPlanData) {
-              const tDateParts = t.date.split('/');
-              let tDate;
-              if (tDateParts.length === 3) tDate = new Date(`${tDateParts[2]}-${tDateParts[1]}-${tDateParts[0]}`);
-              else tDate = new Date(t.date);
+            const tDate = parseDateDMY(t.date);
+            const finalDate = tDate ? tDate.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : escapeHtml(t.date);
 
-              if (tDate.getFullYear() > 2500) tDate.setFullYear(tDate.getFullYear() - 543);
-              finalDate = isNaN(tDate.getTime()) ? t.date : tDate.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
-
-              let bestIdx = -1;
-              let minDiff = Infinity;
-              const searchDates = allData.fullDates || allData.dates;
-              searchDates.forEach((d, idx) => {
-                const diff = Math.abs(new Date(d) - tDate);
-                if (diff < minDiff && diff < 1000 * 60 * 60 * 24 * 30) { minDiff = diff; bestIdx = idx; }
-              });
+            if (oldPlanData && newPlanData && tDate) {
+              const rawIdx = findClosestDateIndex(tradeDateTs, tDate.getTime());
+              const bestIdx = (rawIdx >= 0 && Math.abs(tradeDateTs[rawIdx] - tDate.getTime()) < 1000 * 60 * 60 * 24 * 30) ? rawIdx : -1;
 
               if (bestIdx >= 0) {
                 const oldDataArr = oldPlanData.fullData || oldPlanData.data;
                 const newDataArr = newPlanData.fullData || newPlanData.data;
                 const navOldThen = oldDataArr[bestIdx];
-                const navOldNow = getLastValidValue(oldPlanData.data);
+                const navOldNow = getLastValidValue(oldDataArr);
                 const navNewThen = newDataArr[bestIdx];
-                const navNewNow = getLastValidValue(newPlanData.data);
+                const navNewNow = getLastValidValue(newDataArr);
 
                 if (navOldThen && navOldNow && navNewThen && navNewNow) {
                   oldNavStr = ` <span style="font-size:10px; color:#58a6ff; font-weight:normal;">@${navOldThen.toFixed(4)}</span>`;
@@ -1920,15 +2342,15 @@
                   const cDiff = diff >= 0 ? '#4caf50' : '#f44336';
                   const sign = diff >= 0 ? '+' : '';
 
-                  const diffPercent = (valueIfKept > 0) ? ((diff / valueIfKept) * 100).toFixed(2) : 0;
-                  const dateTotal = dateSums[t.date] || t.amount;
-                  const percentOfTotal = ((t.amount / dateTotal) * 100).toFixed(0);
+                  const diffPercent = (valueIfKept > 0) ? ((diff / valueIfKept) * 100).toFixed(2) : '0.00';
+                  const dateTotal = dateSums[t.date] || 0;
+                  const percentOfTotal = dateTotal > 0 ? ((t.amount / dateTotal) * 100).toFixed(0) : '0';
 
                   whatIfHtml = `
                 <div style="margin-top:8px; padding-top:8px; border-top:1px solid #30363d; font-size:12px;">
-                  <div style="color:#8b949e">🔮 <b>ถ้ารู้งี้ไม่ย้าย ${t.note ? `(สำหรับเงินก้อน ${t.note})` : `(ก้อนนี้คิดเป็น ${percentOfTotal}% ของยอดสับเปลี่ยนในวันนั้น)`}</b></div>
+                  <div style="color:#8b949e">🔮 <b>ถ้ารู้งี้ไม่ย้าย ${t.note ? `(สำหรับเงินก้อน ${safeNote})` : `(ก้อนนี้คิดเป็น ${percentOfTotal}% ของยอดสับเปลี่ยนในวันนั้น)`}</b></div>
                   <div style="display:flex; justify-content:space-between; margin-top:4px;">
-                    <span>มูลค่าถ้าถือ ${t.oldPlan} ต่อ:</span>
+                    <span>มูลค่าถ้าถือ ${safeOldPlan} ต่อ:</span>
                     <span>${formatMoney(valueIfKept)} ฿</span>
                   </div>
                   <div style="display:flex; justify-content:space-between; margin-top:4px;">
@@ -1943,14 +2365,6 @@
               `;
                 }
               }
-            } else {
-              // If oldPlan is missing (e.g. แผนผสม), just format date correctly
-              const tDateParts = t.date.split('/');
-              let tDate;
-              if (tDateParts.length === 3) tDate = new Date(`${tDateParts[2]}-${tDateParts[1]}-${tDateParts[0]}`);
-              else tDate = new Date(t.date);
-              if (tDate.getFullYear() > 2500) tDate.setFullYear(tDate.getFullYear() - 543);
-              finalDate = isNaN(tDate.getTime()) ? t.date : tDate.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
             }
 
             let realizedHtml = '';
@@ -1962,43 +2376,47 @@
               realizedHtml = `<div style="color:${cColor}; font-size:12px; text-align:right;">${cLabel}: ${cSign}${formatMoney(t.realized)} ฿</div>`;
             }
 
-            const dateTotal = dateSums[t.date] || t.amount;
-            const percent = ((t.amount / dateTotal) * 100).toFixed(0);
+            const dateTotal = dateSums[t.date] || 0;
+            const percent = dateTotal > 0 ? ((t.amount / dateTotal) * 100).toFixed(0) : '0';
 
-            tradeEl.innerHTML += `
+            tradesHtml += `
           <div class="table-row" style="flex-direction:column; align-items:stretch;">
             <div style="font-weight:bold; margin-bottom:4px;">
-              ${t.oldPlan}${oldNavStr} ➔ ${t.newPlan}${newNavStr}
+              ${safeOldPlan}${oldNavStr} ➔ ${safeNewPlan}${newNavStr}
             </div>
             <div style="color:#8b949e; margin-bottom:4px;">
               <div style="font-size:12px; margin-bottom:2px;">
                 <span>📅 ${finalDate}</span>
                 <span style="margin-left:12px;">💰 ย้าย: ${formatMoney(t.amount)} ฿</span>
               </div>
-              <div style="font-size:11px;">📝 ${t.note ? `(${t.note})` : `(${percent}% ของพอร์ตรวม)`}</div>
+              <div style="font-size:11px;">📝 ${t.note ? `(${safeNote})` : `(${percent}% ของพอร์ตรวม)`}</div>
             </div>
             ${realizedHtml}
             ${whatIfHtml}
           </div>
         `;
           });
+          tradeEl.innerHTML = tradesHtml;
         }
       }
       renderMockPort(allData.mockPort);
 
-      const mockPort2Raw = localStorage.getItem('gpf_mock_port-2');
-      if (mockPort2Raw) {
-        allData['mockPort-2'] = JSON.parse(mockPort2Raw);
+      const mockPort2 = safeJsonParse(safeGetStorage('gpf_mock_port-2'), null);
+      if (mockPort2) {
+        allData['mockPort-2'] = mockPort2;
       }
       renderMockPort(allData['mockPort-2'], '-2');
     }
 
     // Auth Helper
     function getDeviceId() {
-      let id = localStorage.getItem('gpf_device_id');
+      let id = safeGetStorage('gpf_device_id');
       if (!id) {
-        id = 'dev_' + Math.random().toString(36).substr(2, 9) + '_' + new Date().getTime();
-        localStorage.setItem('gpf_device_id', id);
+        const rand = (typeof crypto !== 'undefined' && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : (Math.random().toString(36).slice(2, 11) + '_' + Date.now());
+        id = 'dev_' + rand;
+        safeSetStorage('gpf_device_id', id);
       }
       return id;
     }
@@ -2070,7 +2488,7 @@
         if (result.success) {
           success = true;
           showToast("บันทึกสำเร็จ! (กำลังอัปเดต...)", btnId);
-          localStorage.removeItem("gpfnav_data_v3");
+          safeRemoveStorage("gpfnav_data_v3");
           setTimeout(() => location.reload(), 1500);
         }
       } catch (e) {
@@ -2116,9 +2534,10 @@
           value: totalValue,
           cost: totalCost,
           profit: totalValue - totalCost,
-          profitPct: ((totalValue - totalCost) / totalCost) * 100
+          profitPct: totalCost > 0 ? ((totalValue - totalCost) / totalCost) * 100 : 0
         });
         if (res.success) {
+          safeRemoveStorage("gpfnav_data_v3");
           showToast('บันทึกยอดพอร์ตวันนี้สำเร็จแล้ว! 🎉', 'btn-snapshot');
           window.location.reload();
         } else if (res.error) {
@@ -2146,7 +2565,7 @@
       try {
         const res = await apiCall(payload);
         if (res.success) {
-          localStorage.removeItem("gpfnav_data_v3");
+          safeRemoveStorage("gpfnav_data_v3");
           window.location.reload();
         }
       } catch (e) {
@@ -2195,8 +2614,8 @@
         sum += parseFloat(inp.value) || 0;
       });
       const el = document.getElementById(`smart-${type}-sum`);
-      el.innerText = `รวม: ${sum}%`;
-      el.style.color = sum === 100 ? '#4caf50' : '#f44336';
+      el.innerText = `รวม: ${Number(sum.toFixed(2))}%`;
+      el.style.color = Math.abs(sum - 100) < 0.01 ? '#4caf50' : '#f44336';
     }
 
     async function saveSmartRebalance() {
@@ -2229,7 +2648,7 @@
         if (pct > 0) { aSum += pct; afterMap[plan] = (afterMap[plan] || 0) + pct; }
       }
 
-      if (bSum !== 100 || aSum !== 100) return showToast('สัดส่วนก่อนย้ายและหลังย้าย ต้องรวมให้ได้ 100% พอดีครับ', null, 'error');
+      if (Math.abs(bSum - 100) > 0.01 || Math.abs(aSum - 100) > 0.01) return showToast('สัดส่วนก่อนย้ายและหลังย้าย ต้องรวมให้ได้ 100% พอดีครับ', null, 'error');
 
       const allPlans = new Set([...Object.keys(beforeMap), ...Object.keys(afterMap)]);
       const sellers = [];
@@ -2284,7 +2703,7 @@
           successCount++;
         }
         showToast('บันทึกเรียบร้อย! ข้อมูลเข้าระบบแล้ว');
-        localStorage.removeItem("gpfnav_data_v3");
+        safeRemoveStorage("gpfnav_data_v3");
         location.reload();
       } catch (e) {
         if (e.message !== "Canceled by user") {
@@ -2340,7 +2759,9 @@
       const real = document.getElementById('inp-trade-realized').value;
       const note = document.getElementById('inp-trade-note').value;
 
-      if (!date || !oldPlan || !newPlan || !amt) return showToast('กรอกข้อมูลให้ครบ', null, 'error');
+      const parsedAmt = parseFloat(amt);
+      if (!date || !oldPlan || !newPlan || isNaN(parsedAmt) || parsedAmt <= 0) return showToast('กรอกข้อมูลและยอดเงิน (>0) ให้ครบถ้วน', null, 'error');
+      if (oldPlan === newPlan) return showToast('แผนเดิมและแผนใหม่ต้องไม่เหมือนกัน', null, 'error');
 
       if (date.includes('-')) {
         const p = date.split('-');
@@ -2361,7 +2782,7 @@
           note: note
         });
         if (res.success) {
-          localStorage.removeItem("gpfnav_data_v3");
+          safeRemoveStorage("gpfnav_data_v3");
           window.location.reload();
         }
       } catch (e) {
@@ -2381,7 +2802,7 @@
             document.getElementById('loader').innerHTML = `<div style="display:flex; flex-direction:column; align-items:center; gap:12px; padding:20px;"><div style="color:#4caf50; font-size:32px;">✅</div><div style="font-size:16px; font-weight:600;">เข้าสู่ระบบสำเร็จ</div><div style="font-size:12px; color:var(--muted);">กำลังโหลดข้อมูล...</div></div>`;
             location.reload();
           } else {
-            showToast("❌ รหัส PIN ไม่ถูกต้อง", null, 'error');
+            showToast(res.error || "❌ รหัส PIN ไม่ถูกต้อง", null, 'error');
             btn.innerText = 'ยืนยัน'; btn.disabled = false;
             document.getElementById('auth-pin').value = '';
           }
@@ -2391,54 +2812,92 @@
         });
     }
 
+    // Helper: รวม NAV ล่าสุดจาก Static Engine ทับบนข้อมูล GAS (กัน GAS cache เก่าทับของใหม่ & กัน index เคลื่อน)
+    function applyStaticSummaryOverlay(targetData, summary) {
+      if (!summary || !summary.latestDate || !targetData || !Array.isArray(targetData.plans)) return false;
+      if (summary.latestDate <= (targetData.endDate || '')) return false;
+      targetData.endDate = summary.latestDate;
+      if (Array.isArray(targetData.dates) && !targetData.dates.includes(summary.latestDate)) {
+        targetData.dates.push(summary.latestDate);
+      }
+      if (Array.isArray(targetData.fullDates) && !targetData.fullDates.includes(summary.latestDate)) {
+        targetData.fullDates.push(summary.latestDate);
+      }
+      if (summary.plans) {
+        targetData.plans.forEach(p => {
+          const sPlan = summary.plans[p.label] || summary.plans[p.key];
+          const navVal = (sPlan && sPlan.latestNav != null) ? sPlan.latestNav : null;
+          if (Array.isArray(p.data) && Array.isArray(targetData.dates) && p.data.length < targetData.dates.length) {
+            p.data.push(navVal);
+          }
+          if (Array.isArray(p.fullData) && Array.isArray(targetData.fullDates) && p.fullData.length < targetData.fullDates.length) {
+            p.fullData.push(navVal);
+          }
+        });
+      }
+      return true;
+    }
+
     // Fetch Initial Data
     let isInitialLoad = true;
 
-    const cachedData = localStorage.getItem('gpfnav_data_v3');
+    const cachedData = safeGetStorage('gpfnav_data_v3');
     if (cachedData) {
-      try {
-        allData = JSON.parse(cachedData);
+      const parsedCache = safeJsonParse(cachedData, null);
+      if (parsedCache) {
+        allData = parsedCache;
         document.getElementById('loader').style.display = 'none';
         document.getElementById('main-content').style.display = 'block';
         initDashboard();
         restorePins();
         isInitialLoad = false;
-      } catch (e) {
-        localStorage.removeItem('gpfnav_data_v3');
+      } else {
+        safeRemoveStorage('gpfnav_data_v3');
       }
     }
 
-    // Fast Static Engine Sync: Instantly check /data/nav_summary.json without waiting for Google Apps Script
+    // Fast Static Engine Sync: ดึง nav_summary.json และ nav_chart.json แบบขนานจาก Cloudflare CDN
+    const staticNavPromise = fetch('../data/nav_chart.json?t=' + Date.now())
+      .then(r => (r.ok ? r.json() : null))
+      .then(chartJson => {
+        const parsed = buildNavDataFromStaticChart(chartJson);
+        if (parsed) latestStaticNav = parsed;
+        return parsed;
+      })
+      .catch(() => null);
+
     fetch('../data/nav_summary.json?t=' + Date.now())
       .then(r => r.json())
       .then(summary => {
-        if (summary && summary.latestDate && allData && allData.plans) {
-          if (summary.latestDate > (allData.endDate || '')) {
-            console.log("⚡ Fast Sync: Found newer NAV from static engine:", summary.latestDate);
-            allData.endDate = summary.latestDate;
-            if (allData.dates && !allData.dates.includes(summary.latestDate)) {
-              allData.dates.push(summary.latestDate);
-            }
-            if (allData.fullDates && !allData.fullDates.includes(summary.latestDate)) {
-              allData.fullDates.push(summary.latestDate);
-            }
-            if (summary.plans) {
-              allData.plans.forEach(p => {
-                const sPlan = summary.plans[p.label] || summary.plans[p.key];
-                const navVal = (sPlan && sPlan.latestNav != null) ? sPlan.latestNav : null;
-                if (p.data && p.data.length > 0) p.data.push(navVal);
-                if (p.fullData && p.fullData.length > 0) p.fullData.push(navVal);
-              });
-            }
-            initDashboard();
-            restorePins();
-            const d = new Date(summary.latestDate);
-            const formatted = !isNaN(d.getTime()) ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : summary.latestDate;
-            document.getElementById('update-date-text').innerHTML = `ข้อมูลล่าสุด: ${formatted}`;
-          }
+        latestStaticSummary = summary;
+        if (applyStaticSummaryOverlay(allData, summary)) {
+          console.log("⚡ Fast Sync: Found newer NAV from static engine:", summary.latestDate);
+          initDashboard();
+          restorePins();
+          const d = parseDateDMY(summary.latestDate);
+          const formatted = d ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : escapeHtml(summary.latestDate);
+          document.getElementById('update-date-text').innerHTML = `ข้อมูลล่าสุด: ${formatted}`;
         }
       })
       .catch(() => {});
+
+    // Dual-Speed Loader: ลองเรียก action=port_only (ข้อมูลส่วนตัวขนาดเล็ก) ก่อน; ถ้า GAS เวอร์ชันเก่าให้ fallback ไป action=data อัตโนมัติ
+    async function fetchGasPortfolio() {
+      const devId = getDeviceId();
+      try {
+        const r = await fetchWithTimeout(GAS_URL + "?action=port_only&t=" + Date.now() + "&deviceId=" + encodeURIComponent(devId));
+        const txt = await r.text();
+        const json = safeJsonParse(txt, null);
+        if (json && (json.error === "Unauthorized_Device" || json.myPort !== undefined)) {
+          return { mode: 'port_only', data: json };
+        }
+      } catch (e) {
+        // Fallback to full action=data below
+      }
+      const r2 = await fetchWithTimeout(GAS_URL + "?action=data&t=" + Date.now() + "&deviceId=" + encodeURIComponent(devId));
+      const data2 = await r2.json();
+      return { mode: 'data', data: data2 };
+    }
 
     const loadTimeout = setTimeout(() => {
       if (isInitialLoad) {
@@ -2453,11 +2912,11 @@
       document.getElementById('update-date-text').innerHTML = '<span style="color:#f39c12">กำลังเช็คข้อมูลล่าสุด...</span>';
     }
 
-    fetch(GAS_URL + "?action=data&t=" + new Date().getTime() + "&deviceId=" + getDeviceId())
-      .then(r => r.json())
-      .then(data => {
-        clearTimeout(loadTimeout);
-        if (data.error === "Unauthorized_Device") {
+    fetchGasPortfolio()
+      .then(async res => {
+        let data = res.data;
+        if (data && data.error === "Unauthorized_Device") {
+          clearTimeout(loadTimeout);
           document.getElementById('loader').innerHTML = `
         <div style="display:flex; flex-direction:column; align-items:center; gap:20px; text-align:center; padding: 20px;">
           <div style="font-size:32px;">🔒</div>
@@ -2470,11 +2929,34 @@
           return;
         }
 
+        const staticNav = latestStaticNav || await staticNavPromise;
+
+        if (res.mode === 'port_only') {
+          if (staticNav) {
+            data = Object.assign({}, staticNav, {
+              myPort: data.myPort,
+              mockPort: data.mockPort,
+              'mockPort-2': data['mockPort-2'] || null
+            });
+          } else {
+            // Static CDN ใช้งานไม่ได้ -> fallback ไปดึงทั้ง NAV + พอร์ตจาก action=data
+            const rFull = await fetchWithTimeout(GAS_URL + "?action=data&t=" + Date.now() + "&deviceId=" + encodeURIComponent(getDeviceId()));
+            data = await rFull.json();
+          }
+        } else if (staticNav) {
+          mergeStaticNavIntoData(data, staticNav);
+        }
+
+        clearTimeout(loadTimeout);
+
+        // Apply fresher static summary overlay if any
+        const overlaid = applyStaticSummaryOverlay(data, latestStaticSummary);
+
         // Check if data changed
         const newDataStr = JSON.stringify(data);
         const dataChanged = cachedData !== newDataStr;
 
-        try { localStorage.setItem('gpfnav_data_v3', newDataStr); } catch (e) { console.warn('localStorage full:', e); }
+        safeSetStorage('gpfnav_data_v3', newDataStr);
 
         if (isInitialLoad) {
           allData = data;
@@ -2483,28 +2965,22 @@
           initDashboard();
           restorePins();
         } else {
-          if (dataChanged) {
+          if (dataChanged || overlaid) {
             allData = data;
             initDashboard();
             restorePins();
             const dStr = allData.endDate || '';
-            const d = new Date(dStr);
-            let formatted = dStr;
-            if (!isNaN(d.getTime())) {
-              formatted = d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
-            }
+            const d = parseDateDMY(dStr);
+            const formatted = d ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : escapeHtml(dStr);
             document.getElementById('update-date-text').innerHTML = `ข้อมูลล่าสุด: ${formatted}`;
-            if (typeof showToast === 'function') {
+            if (dataChanged && typeof showToast === 'function') {
               showToast(`✨ อัปเดตข้อมูลล่าสุดเป็น ${formatted} แล้ว`, null, 'success');
             }
           } else {
             // Just restore the normal date text
             const dStr = allData.endDate || '';
-            const d = new Date(dStr);
-            let formatted = dStr;
-            if (!isNaN(d.getTime())) {
-              formatted = d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
-            }
+            const d = parseDateDMY(dStr);
+            const formatted = d ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : escapeHtml(dStr);
             document.getElementById('update-date-text').innerHTML = `ข้อมูลล่าสุด: ${formatted}`;
           }
         }
@@ -2512,15 +2988,12 @@
       .catch(e => {
         clearTimeout(loadTimeout);
         if (isInitialLoad) {
-          document.getElementById('loader').innerHTML = `เกิดข้อผิดพลาดในการโหลดข้อมูล: ${e.message}<br><br><button class="btn" style="width:auto; padding:8px 16px;" onclick="location.reload()">🔄 ลองโหลดใหม่</button>`;
+          document.getElementById('loader').innerHTML = `เกิดข้อผิดพลาดในการโหลดข้อมูล: ${escapeHtml(e.message)}<br><br><button class="btn" style="width:auto; padding:8px 16px;" onclick="location.reload()">🔄 ลองโหลดใหม่</button>`;
         } else {
           // Just restore the normal date text if background fetch fails
           const dStr = allData.endDate || '';
-          const d = new Date(dStr);
-          let formatted = dStr;
-          if (!isNaN(d.getTime())) {
-            formatted = d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
-          }
+          const d = parseDateDMY(dStr);
+          const formatted = d ? d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : escapeHtml(dStr);
           document.getElementById('update-date-text').innerHTML = `ข้อมูลล่าสุด: ${formatted} <span style="color:#f44336">(ออฟไลน์)</span>`;
         }
       });
@@ -2529,7 +3002,8 @@
     function togglePin(e, boxId) {
       e.preventDefault();
       e.stopPropagation();
-      let pinned = JSON.parse(localStorage.getItem('gpf_pinned_boxes') || '[]');
+      let pinned = safeJsonParse(safeGetStorage('gpf_pinned_boxes', '[]'), []);
+      if (!Array.isArray(pinned)) pinned = [];
       const idx = pinned.indexOf(boxId);
       const btn = e.currentTarget;
       if (idx >= 0) {
@@ -2541,11 +3015,12 @@
         const box = document.getElementById(boxId);
         if (box) box.open = true;
       }
-      localStorage.setItem('gpf_pinned_boxes', JSON.stringify(pinned));
+      safeSetStorage('gpf_pinned_boxes', JSON.stringify(pinned));
     }
 
     function restorePins() {
-      let pinned = JSON.parse(localStorage.getItem('gpf_pinned_boxes') || '[]');
+      let pinned = safeJsonParse(safeGetStorage('gpf_pinned_boxes', '[]'), []);
+      if (!Array.isArray(pinned)) return;
       pinned.forEach(boxId => {
         const box = document.getElementById(boxId);
         if (box) {
