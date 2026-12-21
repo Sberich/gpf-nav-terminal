@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gpf-robo-cache-v6';
+const CACHE_NAME = 'gpf-robo-cache-v7';
 const URLS_TO_CACHE = [
   './',
   './manifest.json',

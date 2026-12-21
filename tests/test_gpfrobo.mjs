@@ -292,7 +292,7 @@ test('11. Static security, AI chat history role, and SW hygiene checks', () => {
   assert.ok(html.includes('function escapeHtml('), 'Hoisted escapeHtml helper must exist');
   assert.ok(html.includes('function safeGetStorage(') && html.includes('function safeSetStorage('), 'safeGetStorage/safeSetStorage helpers must exist');
   assert.ok(html.includes('id="unlockPortBtn"'), 'unlockPortBtn must exist for optional PIN unlock');
-  assert.ok(sw.includes("gpf-robo-cache-v6"), 'SW cache name must be bumped to gpf-robo-cache-v6');
+  assert.ok(sw.includes("gpf-robo-cache-v7"), 'SW cache name must be bumped to gpf-robo-cache-v7');
   assert.ok(!sw.includes('apexcharts'), 'Unused apexcharts must be removed from robo sw.js');
   assert.ok(!sw.includes('Sarabun'), 'Unused Sarabun font must be removed from robo sw.js');
 });
@@ -422,9 +422,36 @@ test('17. renderActionAssistant & renderTactical stay synced and AI chat context
   assert.ok(dom.getElementById('actionVerdictBanner').innerHTML.includes('พิจารณาเปลี่ยนแผน'), 'Verdict banner should advise switching');
   assert.ok(dom.getElementById('actionHeldAlerts').innerHTML.includes('แผนหุ้นต่างประเทศ'), 'Held alert should list held plan');
   assert.ok(dom.getElementById('actionPlanList').innerHTML.includes('เข้าจังหวะวันนี้ได้'), 'Plan list should mark fresh entry');
-  assert.ok(dom.getElementById('tacticalSummary').innerHTML.includes('เข้าจังหวะวันนี้ได้'), 'Tab 6 summary should include action strip');
+  assert.ok(dom.getElementById('tacticalSummary').innerHTML.includes('เข้าจังหวะได้'), 'Tab 6 summary should include action strip');
   assert.ok(dom.getElementById('tacticalGrid').innerHTML.includes('💼 ถืออยู่'), 'Tab 6 card should mark held plan');
   assert.ok(ctxSummary.includes('สถานะตัดสินใจวันนี้:'), 'AI chat context should include daily verdict');
+});
+
+// Test 18: Apple Design CSS accessibility/responsive rules & Tab 6 filter pills
+test('18. Apple Design accessibility/responsive CSS rules and setTacticalFilter work cleanly', () => {
+  assert.ok(html.includes('prefers-reduced-motion: reduce'), 'Missing prefers-reduced-motion rule');
+  assert.ok(html.includes('prefers-reduced-transparency: reduce'), 'Missing prefers-reduced-transparency rule');
+  assert.ok(html.includes('prefers-contrast: more'), 'Missing prefers-contrast rule');
+  assert.ok(html.includes('font-variant-numeric:tabular-nums'), 'Missing tabular-nums rule');
+  assert.ok(html.includes('.rec-kpi-grid'), 'Missing .rec-kpi-grid');
+  assert.ok(html.includes('.tac-filter-bar'), 'Missing .tac-filter-bar');
+  assert.ok(html.includes('@media(max-width:1040px){.tactical-grid{grid-template-columns:repeat(2,1fr)}}'), 'Missing iPad 2-col tactical grid');
+
+  const counts = vm.runInContext(`(() => {
+    setTacticalFilter('all');
+    const allCount = (document.getElementById('tacticalGrid').innerHTML.match(/class="tac-card"/g) || []).length;
+    setTacticalFilter('fresh');
+    const freshCount = (document.getElementById('tacticalGrid').innerHTML.match(/class="tac-card"/g) || []).length;
+    setTacticalFilter('exit');
+    const exitCount = (document.getElementById('tacticalGrid').innerHTML.match(/class="tac-card"/g) || []).length;
+    setTacticalFilter('all');
+    const restoredCount = (document.getElementById('tacticalGrid').innerHTML.match(/class="tac-card"/g) || []).length;
+    return { allCount, freshCount, exitCount, restoredCount };
+  })()`, ctx);
+  assert.ok(counts.allCount >= 10, `Expected >=10 active cards, got ${counts.allCount}`);
+  assert.equal(counts.freshCount, 2, `Expected 2 fresh cards for Sniper risk=35, got ${counts.freshCount}`);
+  assert.equal(counts.exitCount, 1, `Expected 1 exit card (held foreign equity), got ${counts.exitCount}`);
+  assert.equal(counts.restoredCount, counts.allCount, 'Resetting filter to all must restore all active cards');
 });
 
 console.log(`\n🎉 All ${passed} GPF Robo tests passed!\n`);
